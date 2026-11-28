@@ -91,6 +91,8 @@ x-audit-reason: <por qué realizas este cambio>
 
 `x-audit-reason` es una explicación de una sola línea, en texto plano, de por qué se realiza el cambio (máx. 500 caracteres). El servidor recorta los espacios al inicio y al final, y guarda el valor en el Sobre de Auditoría. Un valor ausente o vacío devuelve `400` con el código `AUDIT_REASON_REQUIRED_ERROR`; un valor de más de 500 caracteres devuelve `400` con el código `AUDIT_REASON_TOO_LONG_ERROR`.
 
+Una clave de API también envía ambos encabezados para leer el contenido de una Integración: un [correo](/api-reference/integrations#read-email), el texto de un adjunto de correo o un [archivo](/api-reference/integrations#files-for-erwin-and-the-mcp). Se aplican los mismos errores.
+
 Una solicitud que modifica datos hecha con un token de acceso OAuth también debe enviar `x-audit-reason`. No necesita `x-audit-actor`: el registro de auditoría nombra la app aprobada.
 
 [`POST /api/feedback`](/es/api-reference/feedback) es la única excepción: no escribe nada de una Organización, así que no necesita ninguno de los dos encabezados, y también puede enviarla una clave o una app conectada de solo lectura.

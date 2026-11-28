@@ -91,6 +91,8 @@ x-audit-reason: <why you are making this change>
 
 `x-audit-reason` is a one-line, plain-text explanation of why the change is being made (max 500 characters). The server trims surrounding whitespace and stores the value on the Audit Envelope. Missing or blank returns `400` with code `AUDIT_REASON_REQUIRED_ERROR`; longer than 500 characters returns `400` with code `AUDIT_REASON_TOO_LONG_ERROR`.
 
+An API key sends both headers to read an Integration's content too: an [email](/api-reference/integrations#read-email), the text of an email attachment, or a [file](/api-reference/integrations#files-for-erwin-and-the-mcp). The same errors apply.
+
 A mutating request made with an OAuth access token must send `x-audit-reason` too. It doesn't need `x-audit-actor`: the Audit Trail names the approved app instead.
 
 [`POST /api/feedback`](/api-reference/feedback) is the one exception: it writes nothing of an Organization, so it needs neither header, and a read-only key or Connected App can send it too.

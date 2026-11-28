@@ -52,10 +52,10 @@ Las claves se crean en la aplicación web de Sintropix en [app.sintropix.com](ht
   <Step title="Copia el secreto">
     La clave se muestra una sola vez. Cópiala con el botón junto al campo y guárdala en tu gestor de secretos antes de hacer clic en **Listo**. Sintropix no vuelve a mostrar el secreto después de esta pantalla; si lo pierdes, revoca la clave y crea una nueva.
 
-    El diálogo también muestra los encabezados `x-api-key` y `x-audit-actor`. Toda solicitud que modifica datos necesita además `x-audit-reason`, que el diálogo no lista. Consulta [Autenticación](/es/api-reference/overview#autenticación) para ver todos los encabezados de auditoría.
+    El diálogo también muestra los tres encabezados que debes enviar, con un ejemplo de cada uno: `x-api-key`, `x-audit-actor` y `x-audit-reason`. Nombra las solicitudes que necesitan los dos encabezados de auditoría: todo `POST`, `PUT`, `PATCH` o `DELETE`, y toda lectura del contenido de una Integración, como sus correos y archivos. Consulta [Autenticación](/es/api-reference/overview#autenticación) para ver todos los encabezados de auditoría.
 
-    <Frame caption="El diálogo del secreto de un solo uso muestra los encabezados x-api-key y x-audit-actor. Las solicitudes que modifican datos necesitan además x-audit-reason.">
-      <img src="/images/api-keys/05-copy-secret.png" alt="Diálogo Copia tu clave de API mostrando un secreto de ejemplo una sola vez, con un botón para copiar, los encabezados x-api-key y x-audit-actor y un botón Listo" />
+    <Frame caption="El diálogo del secreto de un solo uso muestra los encabezados x-api-key, x-audit-actor y x-audit-reason.">
+      <img src="/images/api-keys/05-copy-secret.png" alt="Diálogo Copia tu clave de API mostrando un secreto de ejemplo una sola vez, con un botón para copiar, los encabezados x-api-key, x-audit-actor y x-audit-reason y un botón Listo" />
     </Frame>
   </Step>
   <Step title="Llama a la API">
@@ -70,6 +70,8 @@ Las claves se crean en la aplicación web de Sintropix en [app.sintropix.com](ht
 
     - `x-audit-actor` nombra al software que actúa (por ejemplo `my-agent`).
     - `x-audit-reason` explica por qué se realiza el cambio, en una sola línea de texto plano de hasta 500 caracteres.
+
+    Una clave también envía ambos encabezados para leer el contenido de una Integración: un [correo](/api-reference/integrations#read-email), el texto de un adjunto de correo o un [archivo](/api-reference/integrations#files-for-erwin-and-the-mcp).
 
     [`POST /api/feedback`](/es/api-reference/feedback) es la única excepción: no necesita ninguno de los dos encabezados, y también puede enviarla una clave de solo lectura.
 
