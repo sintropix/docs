@@ -177,7 +177,8 @@ Every line of the selection must be in one denomination. A selection in two or m
 | --- | --- | --- |
 | `allocations` | array | Allocation objects created by the match (same fields as the list response) |
 | `settledLines` | array | Every line the match changed, each with the fields below |
-| `openTotal` | integer | Open amount of the whole account after the match |
+
+The response holds no account total. To read the totals after a match, read [`GET /ledger/open-item-lines`](/api-reference/ledger-entries#get-/api/entities/entityid/ledger/open-item-lines) again.
 
 Each item in `settledLines`:
 
