@@ -189,6 +189,12 @@ Cargar datos desde su origen, como los movimientos de una cuenta bancaria, no es
 
     Cada asiento manual necesita una fecha, una glosa y un conjunto balanceado de líneas de débito y crédito. No hay un paso de aprobación: un asiento se contabiliza en cuanto se crea. Cuando Erwin no está seguro de cómo contabilizar algo, deja un [seguimiento](/api-reference/follow-ups) para que una persona lo apruebe en vez de contabilizarlo. Ningún asiento puede contabilizarse en o antes de la [fecha de bloqueo](/api-reference/entities#patch-/api/entities/entityid/ledger-lock-date) de la entidad.
 
+    **Haz una copia en la app.** Para contabilizar un asiento parecido a uno que ya tienes, abre ese asiento y elige **Hacer una copia…** en el menú **⋯** de su encabezado. En el mismo menú está **Eliminar**. La copia abre el formulario de asiento nuevo, con la fecha de hoy y la glosa, las cuentas, los lados de débito y crédito, los contactos, las monedas y unidades, los valores de Dimensión y la Base del asiento original. Deja atrás las notas, el número del asiento, las facturas y DTE, las liquidaciones, la conciliación y los adjuntos. Una nota junto a **Crear** enlaza al asiento original y nombra lo que quedó atrás. Cambia lo que necesites y haz clic en **Crear**. Nada se contabiliza hasta entonces, y la copia no guarda un vínculo con el asiento original.
+
+    - Una línea en moneda extranjera se valoriza al tipo de cambio de la nueva fecha, no al del asiento original.
+    - El formulario tiene una sola selección por Dimensión para todas sus líneas de cuentas de resultado. La copia conserva los valores de Dimensión que comparten todas las líneas de cuentas de resultado del original. Cuando las líneas del original tienen valores distintos de una Dimensión, la copia deja esa Dimensión vacía, así que elige uno antes de crearla.
+    - Un asiento reversado, o uno en un período cerrado, también se puede copiar. Su menú **⋯** ofrece solo **Hacer una copia…**.
+
     <Warning>
       Los asientos manuales afectan tu libro mayor en cuanto se contabilizan y se incluyen en todos los informes. Revisa cada asiento antes de crearlo. Para deshacer un asiento contabilizado, [revérsalo](/api-reference/ledger-entries#post-/api/entities/entityid/ledger/entries/entryid/reverse).
     </Warning>
