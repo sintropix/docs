@@ -231,7 +231,7 @@ Loading data from its source, such as the movements of a bank account, isn't a d
     **Make a copy in the app.** To book an entry like one you already have, open that entry and choose **Hacer una copia…** (Make a copy) from the **⋯** menu in its header. The same menu holds **Eliminar** (Delete). The copy opens in the new-entry form, dated today, with the source entry's memo, accounts, debit and credit sides, contacts, currencies and units, Dimension Values, and Basis. It leaves behind the notes, the entry number, invoices and DTEs, settlements, the reconciliation, and attachments. A note beside **Crear** links to the source entry and names what it left behind. Change what you need, then click **Crear**. Nothing posts until you do, and the copy keeps no link to the source entry.
 
     - A line in a foreign currency is valued at the rate of the new date, not the rate of the source entry.
-    - The form holds one selection per Dimension for all its Result Account lines. The copy keeps the Dimension Values that every Result Account line of the source shares. When the source's lines carry different Values of a Dimension, the copy leaves that Dimension empty, so pick one before you create it.
+    - Each line keeps its own Dimension Values. An entry that splits one account across several cost centers copies with each line on its own cost center. See [Tag lines in the entry form](/api-reference/dimensions#tag-lines-in-the-entry-form).
     - A reversed entry, or one in a closed period, can still be copied. Its **⋯** menu offers only **Hacer una copia…**.
 
     <Warning>

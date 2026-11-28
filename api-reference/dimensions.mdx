@@ -38,6 +38,17 @@ The page is one tree. Each Dimension is a row you fold with its chevron, and its
 
 If a change is refused, for example a code the Dimension already has, the reason shows under the row and your draft stays, so you can fix it.
 
+## Tag lines in the entry form
+
+In the app, each line of the new-entry form carries its own Dimension Values. The same form books a new entry, schedules one, and reschedules one with **Reprogramar**. It shows a **Dimensiones** column when the Organization has at least one Dimension.
+
+- **Pick values.** Click a line's **Dimensiones** cell. It opens a panel with one picker per Dimension. The cell then lists the line's values, such as `ADM Administración`.
+- **Result Accounts only.** A line on a balance sheet account shows a lock in the cell, with the tip "Solo las cuentas de resultado llevan dimensiones" (Only result accounts carry dimensions).
+- **Required Dimensions.** When the line's account [requires a Dimension](#required-dimensions), the empty cell reads "Exige {Dimensión}" (Requires …).
+- **Refusals.** When Sintropix refuses the entry with `DIMENSION_VALUE_REQUIRED_ERROR`, each line on an account it names, and still without the value, gets a red outline and "Falta {Dimensión}" (Missing …). Your draft stays, so pick the value and click **Crear** again.
+
+Because each line keeps its own values, one account can repeat on several lines with a different cost center on each, for example a payroll entry split across departments. When you [make a copy](/core-concepts) of an entry or reschedule a Scheduled Entry, every line opens with the values it had.
+
 ## Required Dimensions
 
 A result Group Account of the Organization's group chart can [require Dimensions](/api-reference/chart-of-accounts#required-dimensions). Then every line on a Ledger Account that maps to it must carry a value of each required Dimension, in every Entity of the Organization. Use it when an account must always be split, for example a cost center on every expense line.
@@ -71,7 +82,7 @@ Sintropix doesn't check these lines:
 - Lines that Sintropix builds: the Releases of a Deferral or an Accrual, Reversals, depreciation, the booking of a Bank Movement, and the booking of a Scheduled Entry.
 - A [Reclassify](/api-reference/ledger-entries#patch-/api/entities/entityid/ledger/lines/lineid/account) that moves a line to another account.
 
-In the app, the Dimension picker marks a required Dimension with a red asterisk in the entry composer, the entry detail, and the Invoice's classification and accounting table. A refusal shows "Elige un valor de {Dimensión}: la cuenta lo exige." An Expense Rendition carries no Dimension Value, so [approving an Expense Claim](/api-reference/expense-claims#post-/expense-claims/expenseclaimid/approve) to an account that requires one is refused, and the approve dialog asks for another expense account instead.
+In the app, the Dimension picker marks a required Dimension with a red asterisk in the entry form, the entry detail, and the Invoice's classification and accounting table. A refusal shows "Elige un valor de {Dimensión}: la cuenta lo exige." In the entry form, the refusal also marks each line that lacks a value, as described in [Tag lines in the entry form](#tag-lines-in-the-entry-form). An Expense Rendition carries no Dimension Value, so [approving an Expense Claim](/api-reference/expense-claims#post-/expense-claims/expenseclaimid/approve) to an account that requires one is refused, and the approve dialog asks for another expense account instead.
 
 The routes on this page live under the Organization, not under an Entity. Read the `organizationId` from the [Entity](/api-reference/entities#response-shape). The routes need the `books` permission in the Organization: `books` read for `GET`, `books` write for the other methods. An API key scoped to listed Entities can call them for the Organizations of its Entities. Any other Organization, or one where you hold no Membership, answers `404` with `ORGANIZATION_NOT_FOUND_ERROR`.
 
