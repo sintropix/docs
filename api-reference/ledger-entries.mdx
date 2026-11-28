@@ -981,15 +981,19 @@ List Open Item lines for an Open-Item Account with pagination. Shows unsettled l
 | `partnerId` | UUID | No | — | Filter by partner |
 | `from` | ISO date | No | — | Keep lines whose entry date is on or after this day. Must not be after `to` when both are given |
 | `to` | ISO date | No | — | Keep lines whose entry date is on or before this day |
-| `sort` | enum | No | `entryDate` | `entryDate`, `entryMemo`, `partnerName`, `debit`, `credit`, `openAmount`, or `settlementStatus` |
+| `sort` | enum | No | `entryDate` | `entryDate`, `entryMemo`, `partnerName`, `debit`, `credit`, `openAmount`, or `settlementStatus`. `openAmount` sorts by the signed Open Amount: a debit line's counts positive and a credit line's negative |
 | `sortDirection` | enum | No | `asc` | `asc` or `desc` |
 | `basisId` | UUID | Conditional | — | Required when the Entity has at least one Basis; must be omitted otherwise |
 
 An account that does not track open items returns `400` with `ACCOUNT_TRACKS_NO_OPEN_ITEMS_ERROR`. A `from` after `to` returns a `400` [validation error](/api-reference/overview#errors) on `to`: `from must be on or before to`.
 
-The filters (`statusFilter`, `partnerId`, `from`, and `to`) narrow `lines` only. `openTotal` and `partnerOptions` always state the whole account.
+The filters (`statusFilter`, `partnerId`, `from`, and `to`) narrow `lines` and `totals`. `totals` sums every line the filters select, not only the lines on this page, so it stays the same as you page with `cursor` and `limit`. `partnerOptions` always names every Partner of the whole account.
+
+In `totals`, `debit` and `credit` add the lines' original amounts, and `netOpenAmount` adds their Open Amounts with debits positive and credits negative. When the selection holds partially settled lines, `debit` minus `credit` can differ from `netOpenAmount`. With `statusFilter=settled`, `netOpenAmount` is `0`.
 
 In the app, **Partidas abiertas** offers the same filters under **Filtros**: **Contacto** and **Fecha** (desde / hasta). Each applied filter shows as a chip you can remove, and the filters stay in the page URL, so you can share the filtered view.
+
+The **Pendiente** column shows each line's Open Amount with its sign: positive on a Debe line, negative on a Haber line, such as `-$80.000`. A **Total** row under the lines shows `totals`: the Debe, Haber, and signed Pendiente of every line the filters select. The selection bar under the grid still shows the Debe, Haber, and Diferencia of the lines you select, so both show at once.
 
 - **Success response:** a page of open-item lines
 - **Status:** 200
@@ -998,8 +1002,16 @@ In the app, **Partidas abiertas** offers the same filters under **Filtros**: **C
 | --- | --- | --- |
 | `lines` | array | Lines on this page, each with the fields below |
 | `nextCursor` | UUID or null | Pass as `cursor` to fetch the next page; `null` on the last page |
-| `openTotal` | integer | Open amount of the whole account, regardless of filter or page |
+| `totals` | object | Sums over every line the filters select, regardless of page, with the fields below |
 | `partnerOptions` | array | Partners named by the account's lines, as `{ id, name }` |
+
+The `totals` object:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `debit` | integer | Sum of the original amounts of the debit lines |
+| `credit` | integer | Sum of the original amounts of the credit lines |
+| `netOpenAmount` | integer | Sum of the Open Amounts, debits positive and credits negative |
 
 Each item in `lines` is a Ledger Entry Line object (see the entry detail endpoint) extended with:
 
