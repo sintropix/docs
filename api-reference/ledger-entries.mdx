@@ -979,11 +979,17 @@ List Open Item lines for an Open-Item Account with pagination. Shows unsettled l
 | `limit` | integer | No | 50 | Page size, max 100 |
 | `statusFilter` | enum | No | `unsettled` | `unsettled`, `all`, or `settled` |
 | `partnerId` | UUID | No | — | Filter by partner |
+| `from` | ISO date | No | — | Keep lines whose entry date is on or after this day. Must not be after `to` when both are given |
+| `to` | ISO date | No | — | Keep lines whose entry date is on or before this day |
 | `sort` | enum | No | `entryDate` | `entryDate`, `entryMemo`, `partnerName`, `debit`, `credit`, `openAmount`, or `settlementStatus` |
 | `sortDirection` | enum | No | `asc` | `asc` or `desc` |
 | `basisId` | UUID | Conditional | — | Required when the Entity has at least one Basis; must be omitted otherwise |
 
-An account that does not track open items returns `400` with `ACCOUNT_TRACKS_NO_OPEN_ITEMS_ERROR`.
+An account that does not track open items returns `400` with `ACCOUNT_TRACKS_NO_OPEN_ITEMS_ERROR`. A `from` after `to` returns a `400` [validation error](/api-reference/overview#errors) on `to`: `from must be on or before to`.
+
+The filters (`statusFilter`, `partnerId`, `from`, and `to`) narrow `lines` only. `openTotal` and `partnerOptions` always state the whole account.
+
+In the app, **Partidas abiertas** offers the same filters under **Filtros**: **Contacto** and **Fecha** (desde / hasta). Each applied filter shows as a chip you can remove, and the filters stay in the page URL, so you can share the filtered view.
 
 - **Success response:** a page of open-item lines
 - **Status:** 200
@@ -1013,6 +1019,13 @@ Each item in `lines` is a Ledger Entry Line object (see the entry detail endpoin
 
 ```bash
 curl "https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/open-item-lines?accountId=$ACCOUNT_ID&limit=20" \
+  -H "x-api-key: $SINTROPIX_API_KEY"
+```
+
+To list the lines entered in October 2026:
+
+```bash
+curl "https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/open-item-lines?accountId=$ACCOUNT_ID&from=2026-10-01&to=2026-10-31" \
   -H "x-api-key: $SINTROPIX_API_KEY"
 ```
 
