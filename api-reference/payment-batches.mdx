@@ -1,7 +1,7 @@
 ---
 title: "Sintropix Payment Batches API: Plan Supplier Payments"
 sidebarTitle: "Payment Batches"
-description: "Draft a Payment Batch (nómina) from the purchase invoices an Entity still owes, name and label it, add manual payments, mark it Ready, reopen it to fix a mistake, and download the BCI or Global66 transfer file."
+description: "Draft a Payment Batch (nómina) from the purchase invoices an Entity still owes, name and label it, add manual payments, mark it Ready, reopen it to fix a mistake, and download the BCI, Global66, or Banco Estado transfer file."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
@@ -20,7 +20,7 @@ Use Payment Batches to prepare a supplier payment run:
 2. [Create a Draft](#post-/payment-batches) with the payment date. Optionally give it a [name and a label](#name-and-label).
 3. [Add invoices](#post-/payment-batches/paymentbatchid/invoice-payment-orders) and [manual payments](#post-/payment-batches/paymentbatchid/payment-orders), and adjust amounts or memos. In the app, **Agregar cuentas por pagar** lists the payables in every currency and lets you search them by payee, document number, or Amount to Plan. Its **Fuente** selector and **Filtros** menu work as in **Compras**; see [Orders in the app](#orders-in-the-app).
 4. [Mark it Ready](#post-/payment-batches/paymentbatchid/mark-ready). This freezes the batch.
-5. [Download the bank file](#download-the-bank-file) in the app, choosing the bank and, for BCI, the account to debit. Upload it to your bank's or Global66's portal.
+5. [Download the bank file](#download-the-bank-file) in the app, choosing the bank and, for BCI, the account to debit. Banco Estado's file can also be downloaded through the API, with [`GET /bank-file`](#get-/payment-batches/paymentbatchid/bank-file). Upload it to your bank's or Global66's portal.
 
 Every route on this page lives under `/api/entities/:entityId/payment-batches`. Amounts are integers in the minor units of their currency.
 
@@ -36,7 +36,7 @@ A batch has two states:
 | State | `readyAt` | What you can do |
 | --- | --- | --- |
 | Draft | `null` | Add, edit, and remove orders. Change the payment date, the name, or the label. Delete the batch. |
-| Ready | timestamp | Download the bank file. Remove an order the bank rejected. Change the name or the label. [Reopen](#post-/payment-batches/paymentbatchid/reopen) it as a Draft. Every other write is refused with `409` and `PAYMENT_BATCH_READY_ERROR`. |
+| Ready | timestamp | Download the bank file. Only a Ready batch has one: `GET /bank-file` on a Draft is refused with `409` and `PAYMENT_BATCH_NOT_READY_ERROR`. Remove an order the bank rejected. Change the name or the label. [Reopen](#post-/payment-batches/paymentbatchid/reopen) it as a Draft. Every other write is refused with `409` and `PAYMENT_BATCH_READY_ERROR`. |
 
 A batch starts as a Draft and becomes Ready only through [`POST /mark-ready`](#post-/payment-batches/paymentbatchid/mark-ready). To fix a mistake in a Ready batch, [reopen it](#post-/payment-batches/paymentbatchid/reopen): it becomes a Draft again, and you mark it Ready again when it's fixed. A Ready batch can't be deleted; reopen it first.
 
@@ -141,7 +141,7 @@ Each element of `paymentOrders`:
 | `amount` | integer | Amount to pay, greater than zero. |
 | `memo` | string \| null | Glosa: the message that travels with the transfer. |
 | `payee` | object | `{ name, country, taxId, website, bankDetails, bankAccountName }` of the payee. For an order to a Partner, these are the Partner's, `bankDetails` is its [Bank Details](/api-reference/partners#bank-details), or `null` when it has none, and `bankAccountName` is `null`. For a transfer order, the payee is the Entity: `name`, `country`, and `taxId` are the Entity's, `bankAccountName` is the destination account's name, and `bankDetails` holds the account's `bankCode`, `accountKind`, and `accountNumber`, or is `null` until the account has all three. |
-| `invoice` | object \| null | `{ documentNumber, dueDate, total, owedAmount, amountToPlan, dteTypeCode, dteFolio, dteTypeLabel }` of the Invoice. `owedAmount` is what it still owes: its `total` while unbooked, the Open Amount of its Control Line once booked, and `0` when it's [excluded from the books](/api-reference/invoices#exclude-an-invoice-from-the-books). `amountToPlan` is its current [Amount to Plan](#amount-to-plan). `dteTypeCode` and `dteTypeLabel` name the SII type of the DTE behind it, or `null` when no DTE backs it. `dteFolio` is that DTE's SII folio, an integer, or `null` when no DTE backs the Invoice. It can differ from `documentNumber`, which is the number recorded on the Invoice. `null` when `invoiceId` is null. |
+| `invoice` | object \| null | `{ documentNumber, issueDate, dueDate, total, owedAmount, amountToPlan, dteTypeCode, dteFolio, dteTypeLabel }` of the Invoice. `owedAmount` is what it still owes: its `total` while unbooked, the Open Amount of its Control Line once booked, and `0` when it's [excluded from the books](/api-reference/invoices#exclude-an-invoice-from-the-books). `amountToPlan` is its current [Amount to Plan](#amount-to-plan). `dteTypeCode` and `dteTypeLabel` name the SII type of the DTE behind it, or `null` when no DTE backs it. `dteFolio` is that DTE's SII folio, an integer, or `null` when no DTE backs the Invoice. It can differ from `documentNumber`, which is the number recorded on the Invoice. `null` when `invoiceId` is null. |
 | `createdAt`, `updatedAt` | ISO 8601 timestamp | Row timestamps. |
 
 ## GET `/payment-batches`
@@ -352,13 +352,41 @@ curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/payment-batches/
   -H "x-audit-actor: my-agent"
 ```
 
+## GET `/payment-batches/:paymentBatchId/bank-file`
+
+Download a Ready batch's bank file in the format of one bank. The file is built when you call, from the payees' current Bank Details. Today the API builds Banco Estado's file; build the BCI and Global66 files in the app.
+
+**Query**
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bank` | string | Yes | The bank whose format to use. `banco-estado`. Any other value is refused with `400`. |
+
+**Response** (`200`): the file, as `text/plain; charset=utf-8`. The `Content-Disposition` header names it `nomina-banco-estado-<paymentDate>.txt`. See [Banco Estado file](#banco-estado-file) for its contents and which orders it carries.
+
+**Errors**
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | | `bank` is missing or isn't a supported bank. |
+| `404` | `PAYMENT_BATCH_NOT_FOUND_ERROR` | The batch doesn't exist or belongs to another Entity. |
+| `409` | `PAYMENT_BATCH_NOT_READY_ERROR` | The batch is a Draft. [Mark it Ready](#post-/payment-batches/paymentbatchid/mark-ready) first. |
+| `422` | `PAYMENT_BATCH_BANK_FILE_EMPTY_ERROR` | The bank's file would carry none of the batch's orders. `params` names the `paymentBatchId` and the `bank`. |
+
+```bash
+curl "https://api.sintropix.com/api/entities/$ENTITY_ID/payment-batches/$PAYMENT_BATCH_ID/bank-file?bank=banco-estado" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -o nomina-banco-estado.txt
+```
+
 ## Download the bank file
 
-In the app, a Ready batch has a **Descargar** menu with two options. The browser builds each file from the batch, so the API has no download route.
+In the app, a Ready batch has a **Descargar** menu with two options. The app builds the BCI and Global66 files from the batch. Banco Estado's file comes from the API, through [`GET /bank-file`](#get-/payment-batches/paymentbatchid/bank-file), so you can also download it without the app.
 
 - **Nómina para pago nacional (CLP)…**: the batch's transfers in `CLP`, in the format of the bank that pays them. It opens a dialog where you choose the **Banco**. The dialog starts on a bank where the Entity holds a Bank Account in `CLP`, read from each account's `bankCode`:
   - **BCI**: BCI's bulk transfer file (Pago a Proveedores), in `.xlsx`, ready to upload to BCI's portal. Choose the **Cuenta de cargo**, the account BCI debits, among the Entity's Bank Accounts in `CLP` at BCI, the ones whose [`bankCode`](/api-reference/bank-accounts#response-schema) is `016`. It needs an `accountNumber`. When the Entity has no such account, the dialog says *La entidad legal no tiene una cuenta BCI en CLP.* and links to **Cuentas bancarias**, where you set an account's bank. When the chosen account has no `accountNumber`, the dialog names the account and links to its edit. The file carries only the orders in `CLP`. When the batch also has orders in other currencies, the dialog says how many are left out, for example *1 pago en otra moneda queda fuera*. A [transfer order](#transfers-to-an-own-bank-account) can't land in the account the file debits: when you choose a Cuenta de cargo that an order of the batch transfers to, the dialog says *Un pago de la nómina va a esta misma cuenta. Elige otra cuenta de cargo.* With no order in `CLP`, no BCI account in `CLP`, a Cuenta de cargo with no `accountNumber`, or a Cuenta de cargo that an order transfers to, **Descargar** is disabled and the dialog says why.
   - **Global66**: Global66's beneficiary template (PlantillaBeneficiarios), filled in, as `nomina-global66-<paymentDate>.xlsm`, ready to upload to Global66's portal to pay from a Global66 account. It asks for no account. It carries only the orders in `CLP` to a bank that Global66 lists (see [Global66 file](#global66-file)). When the batch has other orders, the dialog lists them under *Estos pagos quedan fuera del archivo. Págalos por otro banco o a mano.*, each with its reason: an order in another currency, or a bank Global66 doesn't transfer to. When no order qualifies, **Descargar** is disabled.
+  - **Banco Estado**: Banco Estado's «Pago Sólo Abonos» upload file (DET-SUBDET, 9 columnas), as `nomina-banco-estado-<paymentDate>.txt`, ready to upload to Banco Estado's portal. It asks for no account: you choose the account to debit in the portal. It carries the orders in `CLP` that Banco Estado can pay (see [Banco Estado file](#banco-estado-file)). The dialog lists the other orders under the same *Estos pagos quedan fuera del archivo. Págalos por otro banco o a mano.*, each with its reason: an order in another currency, a payee missing its RUT or Bank Details, a bank Banco Estado doesn't transfer to, or a savings account outside Banco Estado. When no order qualifies, the dialog says *No hay pagos en CLP que Banco Estado pueda transferir.* and **Descargar** is disabled.
 - **Excel de movimientos**: a spreadsheet of every order, in every currency.
 
 Every download reads the batch again first. If it was reopened in the meantime, for example from another tab, the app refuses to build the file and asks you to mark it Ready again. A bank file never carries amounts the batch no longer plans.
@@ -403,15 +431,50 @@ Each qualifying order fills one row of the **Cuenta Bancaria** sheet of Global66
 
 Global66 takes transfers to these banks, named by their CMF code: Banco de Chile (`001`), Banco Internacional (`009`), BancoEstado (`012`), Scotiabank (`014`), BCI / MACHBANK (`016`), Banco Bice (`028`), HSBC (`031`), Santander (`037`), Itaú (`039`), JP Morgan (`041`), Banco Security (`049`), Banco Falabella (`051`), Banco Ripley (`053`), Banco Consorcio (`055`), Tanner (`062`), Coopeuch / Dale (`672`), Prepago Los Héroes (`729`), Prepago Tenpo (`730`), TAPP Caja Los Andes (`732`), Copec Pay (`741`), Prex (`743`), Fintual (`746`), Fintoc (`764`), and Mercado Pago (`875`). An order to any other bank is left out of the file. Global66 itself isn't on the list, so a transfer order into the Entity's own Global66 account is left out of Global66's file: pay it from another bank, such as BCI.
 
+### Banco Estado file
+
+Banco Estado's file is plain text: one line per record, nine columns separated by a TAB, and each line ends with CRLF. It holds a **DET** line for each payee, with the sum of the payee's orders, followed by one **SUBDET** line for each of those orders. A payee is a Partner, or, for [transfer orders](#transfers-to-an-own-bank-account), the destination Bank Account.
+
+The file carries an order when all of these hold:
+
+- The order is in `CLP`.
+- The payee has a Chilean RUT and Bank Details. For a transfer order, the Entity's RUT and the destination account's `bankCode`, `accountKind`, and `accountNumber`.
+- The payee's bank is one Banco Estado transfers to, by CMF code: `001`, `009`, `012`, `014`, `016`, `028`, `031`, `037`, `039`, `041`, `049`, `051`, `053`, `055`, `266`, `672`, `729`, `730`, `732`, `741`, or `875`. An order to any other bank, such as Tanner (`062`), is left out.
+- A savings account (`savings`) is at Banco Estado itself (`012`). Banco Estado pays savings accounts at other banks only by hand.
+
+Each **DET** line:
+
+| Column | Value |
+| --- | --- |
+| 1 | `1`, the record type. |
+| 2 | The payee's RUT, body and check digit with no dots or dash, for example `76142436K`. |
+| 3 | The payee's name in capital letters, with no accents. Any character other than a letter or a space becomes a space. Cut to 60 characters. |
+| 4 | The notification email of the payee's Bank Details. Empty when it has none, or when it's longer than 40 characters. |
+| 5 | The payee's three-digit CMF bank code. |
+| 6 | The payment method: `01` for a checking account (`checking`), `02` for a savings account (`savings`), and for a sight account (`sight`), `22` at Banco Estado or `01` at another bank. A sight account at Banco Estado whose number is the payee's RUT, with or without its check digit, is a CuentaRUT and takes `30`. |
+| 7 | The account number, with no dots, dashes, or spaces, and each letter as `0`. For a CuentaRUT, the RUT body. |
+| 8 | SECTOR FIN: `64` (company) when the payee's RUT body is 50.000.000 or more, `26` (person) otherwise. |
+| 9 | The sum of the payee's orders, in whole pesos. |
+
+Each **SUBDET** line fills the first five columns and leaves the other four empty:
+
+| Column | Value |
+| --- | --- |
+| 1 | `2`, the record type. |
+| 2 | The Invoice's issue date, as `DDMMAAAA`. The batch's payment date for a manual order. |
+| 3 | The order's amount, in whole pesos. |
+| 4 | The SII folio of the DTE behind the Invoice. `0` when no DTE backs it, and for a manual order. |
+| 5 | The SII type of that DTE, such as `33` or `34`, when Banco Estado lists it: `30`, `32`, `33`, `34`, `35`, `38`, `39`, `41`, `45`, `46`, `55`, `56`, `60`, or `61`. `99` (Otros) for any other type, an Invoice with no DTE, and a manual order. |
+
 Each file reads each payee's Bank Details, and each destination account of a transfer order, when you download it. If you change a Partner's Bank Details or a destination account after marking the batch Ready, download the file again.
 
 ## Status codes
 
 | Status | Meaning |
 | --- | --- |
-| `200` | Success on `GET`, `PATCH`, `DELETE`, `POST /mark-ready`, and `POST /reopen`. |
+| `200` | Success on `GET` (including the bank file), `PATCH`, `DELETE`, `POST /mark-ready`, and `POST /reopen`. |
 | `201` | Payment Batch created, or orders added. |
-| `400` | Validation error, including an unknown body field such as `bankAccountId`, a manual order with both or neither of `partnerId` and `toBankAccountId`, an unknown currency on a manual order (`UNKNOWN_CURRENCY_ERROR`), or missing `x-audit-actor` on a key-authenticated mutation. |
+| `400` | Validation error, including an unknown body field such as `bankAccountId`, a missing or unknown `bank` on `GET /bank-file`, a manual order with both or neither of `partnerId` and `toBankAccountId`, an unknown currency on a manual order (`UNKNOWN_CURRENCY_ERROR`), or missing `x-audit-actor` on a key-authenticated mutation. |
 | `404` | Entity, Payment Batch (`PAYMENT_BATCH_NOT_FOUND_ERROR`), Payment Order (`PAYMENT_ORDER_NOT_FOUND_ERROR`), Partner, Invoice, or Bank Account (`BANK_ACCOUNT_NOT_FOUND_ERROR`) not found. |
-| `409` | The batch is Ready (`PAYMENT_BATCH_READY_ERROR`), an id already exists, an invoice isn't a Payable to Plan, the batch isn't complete for Ready, the Partner is merged, or the orders of one invoice would add up past 2^53 − 1 minor units (`PAYMENT_ORDER_INVOICE_PLAN_TOO_LARGE_ERROR`). |
-| `422` | A transfer order names a `card` account (`BANK_ACCOUNT_IS_CARD_ERROR`), or a currency other than its account's (`PAYMENT_ORDER_TRANSFER_CURRENCY_MISMATCH_ERROR`). |
+| `409` | The batch is Ready (`PAYMENT_BATCH_READY_ERROR`), the bank file of a Draft is requested (`PAYMENT_BATCH_NOT_READY_ERROR`), an id already exists, an invoice isn't a Payable to Plan, the batch isn't complete for Ready, the Partner is merged, or the orders of one invoice would add up past 2^53 − 1 minor units (`PAYMENT_ORDER_INVOICE_PLAN_TOO_LARGE_ERROR`). |
+| `422` | A transfer order names a `card` account (`BANK_ACCOUNT_IS_CARD_ERROR`), or a currency other than its account's (`PAYMENT_ORDER_TRANSFER_CURRENCY_MISMATCH_ERROR`), or the bank file would carry none of the batch's orders (`PAYMENT_BATCH_BANK_FILE_EMPTY_ERROR`). |
