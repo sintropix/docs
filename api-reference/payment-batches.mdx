@@ -1,7 +1,7 @@
 ---
 title: "Sintropix Payment Batches API: Plan Supplier Payments"
 sidebarTitle: "Payment Batches"
-description: "Draft a Payment Batch (nómina) from the purchase invoices an Entity still owes, name and label it, add manual payments, mark it Ready, reopen it to fix a mistake, and download the BCI, Global66, or Banco Estado transfer file."
+description: "Draft a Payment Batch (nómina) from the purchase invoices an Entity still owes, name and label it, add manual payments, mark it Ready, reopen it to fix a mistake, and download the BCI, Global66, Banco Estado, or Banco de Chile transfer file."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
@@ -20,7 +20,7 @@ Use Payment Batches to prepare a supplier payment run:
 2. [Create a Draft](#post-/payment-batches) with the payment date. Optionally give it a [name and a label](#name-and-label).
 3. [Add invoices](#post-/payment-batches/paymentbatchid/invoice-payment-orders) and [manual payments](#post-/payment-batches/paymentbatchid/payment-orders), and adjust amounts or memos. In the app, **Agregar cuentas por pagar** lists the payables in every currency and lets you search them by payee, document number, or Amount to Plan. Its **Fuente** selector and **Filtros** menu work as in **Compras**; see [Orders in the app](#orders-in-the-app).
 4. [Mark it Ready](#post-/payment-batches/paymentbatchid/mark-ready). This freezes the batch.
-5. [Download the bank file](#download-the-bank-file) in the app, choosing the bank and, for BCI, the account to debit. Banco Estado's file can also be downloaded through the API, with [`GET /bank-file`](#get-/payment-batches/paymentbatchid/bank-file). Upload it to your bank's or Global66's portal.
+5. [Download the bank file](#download-the-bank-file) in the app, choosing the bank and, for BCI, the account to debit. Banco Estado's and Banco de Chile's files can also be downloaded through the API, with [`GET /bank-file`](#get-/payment-batches/paymentbatchid/bank-file). Upload it to your bank's or Global66's portal.
 
 Every route on this page lives under `/api/entities/:entityId/payment-batches`. Amounts are integers in the minor units of their currency.
 
@@ -354,15 +354,22 @@ curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/payment-batches/
 
 ## GET `/payment-batches/:paymentBatchId/bank-file`
 
-Download a Ready batch's bank file in the format of one bank. The file is built when you call, from the payees' current Bank Details. Today the API builds Banco Estado's file; build the BCI and Global66 files in the app.
+Download a Ready batch's bank file in the format of one bank. The file is built when you call, from the payees' current Bank Details. Today the API builds Banco Estado's and Banco de Chile's files; build the BCI and Global66 files in the app.
 
 **Query**
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `bank` | string | Yes | The bank whose format to use. `banco-estado`. Any other value is refused with `400`. |
+| `bank` | string | Yes | The bank whose format to use: `banco-estado` or `banco-chile`. Any other value is refused with `400`. |
 
-**Response** (`200`): the file, as `text/plain; charset=utf-8`. The `Content-Disposition` header names it `nomina-banco-estado-<paymentDate>.txt`. See [Banco Estado file](#banco-estado-file) for its contents and which orders it carries.
+**Response** (`200`): the file. The `Content-Type` and the name in the `Content-Disposition` header depend on `bank`:
+
+| `bank` | Content type | File name | Contents |
+| --- | --- | --- | --- |
+| `banco-estado` | `text/plain; charset=utf-8` | `nomina-banco-estado-<paymentDate>.txt` | [Banco Estado file](#banco-estado-file) |
+| `banco-chile` | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | `nomina-banco-chile-<paymentDate>.xlsx` | [Banco de Chile file](#banco-de-chile-file) |
+
+Each section says which orders the file carries.
 
 **Errors**
 
@@ -379,14 +386,21 @@ curl "https://api.sintropix.com/api/entities/$ENTITY_ID/payment-batches/$PAYMENT
   -o nomina-banco-estado.txt
 ```
 
+```bash
+curl "https://api.sintropix.com/api/entities/$ENTITY_ID/payment-batches/$PAYMENT_BATCH_ID/bank-file?bank=banco-chile" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -o nomina-banco-chile.xlsx
+```
+
 ## Download the bank file
 
-In the app, a Ready batch has a **Descargar** menu with two options. The app builds the BCI and Global66 files from the batch. Banco Estado's file comes from the API, through [`GET /bank-file`](#get-/payment-batches/paymentbatchid/bank-file), so you can also download it without the app.
+In the app, a Ready batch has a **Descargar** menu with two options. The app builds the BCI and Global66 files from the batch. Banco Estado's and Banco de Chile's files come from the API, through [`GET /bank-file`](#get-/payment-batches/paymentbatchid/bank-file), so you can also download them without the app.
 
 - **Nómina para pago nacional (CLP)…**: the batch's transfers in `CLP`, in the format of the bank that pays them. It opens a dialog where you choose the **Banco**. The dialog starts on a bank where the Entity holds a Bank Account in `CLP`, read from each account's `bankCode`:
   - **BCI**: BCI's bulk transfer file (Pago a Proveedores), in `.xlsx`, ready to upload to BCI's portal. Choose the **Cuenta de cargo**, the account BCI debits, among the Entity's Bank Accounts in `CLP` at BCI, the ones whose [`bankCode`](/api-reference/bank-accounts#response-schema) is `016`. It needs an `accountNumber`. When the Entity has no such account, the dialog says *La entidad legal no tiene una cuenta BCI en CLP.* and links to **Cuentas bancarias**, where you set an account's bank. When the chosen account has no `accountNumber`, the dialog names the account and links to its edit. The file carries only the orders in `CLP`. When the batch also has orders in other currencies, the dialog says how many are left out, for example *1 pago en otra moneda queda fuera*. A [transfer order](#transfers-to-an-own-bank-account) can't land in the account the file debits: when you choose a Cuenta de cargo that an order of the batch transfers to, the dialog says *Un pago de la nómina va a esta misma cuenta. Elige otra cuenta de cargo.* With no order in `CLP`, no BCI account in `CLP`, a Cuenta de cargo with no `accountNumber`, or a Cuenta de cargo that an order transfers to, **Descargar** is disabled and the dialog says why.
   - **Global66**: Global66's beneficiary template (PlantillaBeneficiarios), filled in, as `nomina-global66-<paymentDate>.xlsm`, ready to upload to Global66's portal to pay from a Global66 account. It asks for no account. It carries only the orders in `CLP` to a bank that Global66 lists (see [Global66 file](#global66-file)). When the batch has other orders, the dialog lists them under *Estos pagos quedan fuera del archivo. Págalos por otro banco o a mano.*, each with its reason: an order in another currency, or a bank Global66 doesn't transfer to. When no order qualifies, **Descargar** is disabled.
   - **Banco Estado**: Banco Estado's «Pago Sólo Abonos» upload file (DET-SUBDET, 9 columnas), as `nomina-banco-estado-<paymentDate>.txt`, ready to upload to Banco Estado's portal. It asks for no account: you choose the account to debit in the portal. It carries the orders in `CLP` that Banco Estado can pay (see [Banco Estado file](#banco-estado-file)). The dialog lists the other orders under the same *Estos pagos quedan fuera del archivo. Págalos por otro banco o a mano.*, each with its reason: an order in another currency, a payee missing its RUT or Bank Details, a bank Banco Estado doesn't transfer to, or a savings account outside Banco Estado. When no order qualifies, the dialog says *No hay pagos en CLP que Banco Estado pueda transferir.* and **Descargar** is disabled.
+  - **Banco de Chile**: Banco de Chile's «Pagos Masivos» workbook, as `nomina-banco-chile-<paymentDate>.xlsx`, ready to upload to Banco de Chile's portal. It asks for no account: you choose the account to debit in the portal. It carries the orders in `CLP` that Banco de Chile can pay (see [Banco de Chile file](#banco-de-chile-file)). The dialog lists the other orders under *Estos pagos quedan fuera del archivo. Págalos por otro banco o a mano.*, each with its reason: an order in another currency, a payee missing its RUT or Bank Details, or a bank Banco de Chile doesn't transfer to. When no order qualifies, the dialog says *No hay pagos en CLP que Banco de Chile pueda transferir.* and **Descargar** is disabled.
 - **Excel de movimientos**: a spreadsheet of every order, in every currency.
 
 Every download reads the batch again first. If it was reopened in the meantime, for example from another tab, the app refuses to build the file and asks you to mark it Ready again. A bank file never carries amounts the batch no longer plans.
@@ -465,6 +479,33 @@ Each **SUBDET** line fills the first five columns and leaves the other four empt
 | 3 | The order's amount, in whole pesos. |
 | 4 | The SII folio of the DTE behind the Invoice. `0` when no DTE backs it, and for a manual order. |
 | 5 | The SII type of that DTE, such as `33` or `34`, when Banco Estado lists it: `30`, `32`, `33`, `34`, `35`, `38`, `39`, `41`, `45`, `46`, `55`, `56`, `60`, or `61`. `99` (Otros) for any other type, an Invoice with no DTE, and a manual order. |
+
+### Banco de Chile file
+
+Banco de Chile's file is an `.xlsx` workbook with one sheet, «Nómina de pagos masivos», as in the bank's Pagos Masivos template. Its first row is the template's header. Each order fills one row below it, so a payee with several orders gets several transfers. Every cell is text, so bank codes and account numbers keep their leading zeros.
+
+The file carries an order when all of these hold:
+
+- The order is in `CLP`.
+- The payee has a Chilean RUT and Bank Details. For a [transfer order](#transfers-to-an-own-bank-account), the Entity's RUT and the destination account's `bankCode`, `accountKind`, and `accountNumber`.
+- The payee's bank is one Banco de Chile transfers to, by CMF code: `001`, `009`, `012`, `014`, `016`, `017`, `027`, `028`, `031`, `037`, `039`, `049`, `051`, `053`, `055`, `057`, `504`, `672`, `697`, `729`, `730`, `732`, `741`, or `875`. An order to any other bank, such as Tanner (`062`), is left out.
+
+Unlike Banco Estado, Banco de Chile pays savings accounts at any of these banks.
+
+The payee's name and the description carry no accents and no ñ: each accented letter loses its accent, and ñ becomes n. For example, *Ferretería Ñuñoa* becomes *Ferreteria Nunoa*.
+
+| Banco de Chile column | Value |
+| --- | --- |
+| MEDIO DE PAGO | `1` for a checking account at Banco de Chile (`001`), `6` for a savings account at Banco de Chile, `7` for a checking account at another bank, and `8` for a savings account at another bank. The bank lists no code for a sight account (`sight`), so a sight account takes the checking code: `1` at Banco de Chile, `7` at another bank. |
+| RUT BENEFICIARIO | The payee's RUT body, with no dots, for example `76142436`. For a transfer order, the Entity's RUT. |
+| DÍGITO VERIFICADOR RUT BENEFICIARIO | The check digit of the payee's RUT, with `K` in capitals. |
+| NOMBRE BENEFICIARIO | The payee's name, with no accents, cut to 60 characters: the Partner's, or the Entity's for a transfer order. |
+| CÓDIGO BANCO | The payee's three-digit CMF bank code. |
+| NÚMERO CUENTA | The account number, with only its letters and digits. For a CuentaRUT, a sight account at Banco Estado whose number is the payee's RUT, with or without its check digit, the RUT body. |
+| MONTO PAGO | The amount, in whole pesos. |
+| DESCRIPCIÓN PAGO | The order's memo. Without one, the SII type and number of the document, for example `Factura Electronica 10819`, or `Factura` and the number when no DTE backs the Invoice. With no accents, cut to 119 characters. Empty for a manual order with no memo. |
+| MAIL DE DESTINO PARA AVISO | The notification email of the payee's Bank Details. |
+| MENSAJE | Empty. |
 
 Each file reads each payee's Bank Details, and each destination account of a transfer order, when you download it. If you change a Partner's Bank Details or a destination account after marking the batch Ready, download the file again.
 
