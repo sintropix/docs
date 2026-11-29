@@ -542,6 +542,43 @@ curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/bank-accounts/$B
   }'
 ```
 
+## Reconcile a Movement in the app
+
+Open a pending Movement and its **Conciliación** tab shows how to settle it. Every action that reconciles is named **Conciliar**.
+
+### The suggestion
+
+When one candidate of [`GET /match-candidates`](#get-/movements/movementid/match-candidates) stands out (`highConfidenceCandidateId`), the panel shows it as a green **Sugerencia** card. The card says why it matches: the amount, the Partner evidence, and the invoice date.
+
+- On a Movement in the functional currency, **Conciliar** on the card settles the suggestion in one press.
+- On a foreign item, **Conciliar** opens **Elegir facturas** with the suggestion selected, so you see the valuation before you book.
+
+When Erwin has a [Follow-up](/api-reference/follow-ups) on the Movement, his card leads and the suggestion steps back to an outline button.
+
+### Choose invoices
+
+Click **Elegir facturas** to pick the document yourself. A dialog lists the open documents in rows with **Folio**, **Contacto**, **Fecha**, **Pendiente**, and **Aplicar**. Search by document, Partner, memo, account, or amount.
+
+1. Select the document the Movement pays.
+2. Check the amount in **Aplicar**. You can lower it to pay part of the document. A partial payment reads **Parcial · queda** and what the document still owes.
+3. Check the footer. **Aplicado X de Y** tracks what you apply against the Movement. It reads **Cuadrado** when the two agree, or names the rest that goes to **asignación pendiente**, the [Suspense Account](#overpayments-and-the-suspense-account).
+4. Click **Conciliar**.
+
+Keep these rules in mind:
+
+- **One document per Match.** Each Match settles one document. Settle any rest later with an [Assign](#post-/movements/movementid/assign).
+- **Unbooked invoices.** An Invoice that isn't booked yet shows **Sin contabilizar** and a **Contabilizar** link. Book it first, then match it.
+- **Open items without a document.** Open lines that no document backs, such as the lines of a boletas summary account, stay out of the list until you search for them.
+- **Extra lines.** Click **Agregar línea** to open the full settlement editor in the dialog, for example to book a bank fee on its own line while the Movement settles the whole invoice.
+- **Foreign items.** A foreign item always opens the full settlement editor, with its units, the exchange difference, and the Suspense line. See [Foreign currency and the exchange difference](#foreign-currency-and-the-exchange-difference).
+- **No Suspense Account.** When the Entity has no Suspense Account and the Match would leave a rest, the dialog says so and links to the Chart of Accounts.
+
+To book the Movement straight to accounts instead, click **Clasificar**.
+
+### Erwin's Follow-up
+
+A `proposal` or `question` [Follow-up](/api-reference/follow-ups#in-the-app) from Erwin shows as a card above the suggestion. It shows his reason, the documents the Plan settles with their amounts, and every other line the Plan posts as a step, so you see everything the approval runs. **Elegir facturas** marks the documents Erwin names (**Marcada por Erwin**) and quotes his reason.
+
 ## Overpayments and the Suspense Account
 
 A Movement can pay more than the document you match it to. For example, a customer transfers 1,000,000 against an invoice with 700,000 open. The extra 300,000 might pay another invoice, belong to another Partner, or cover an invoice that has not arrived yet. Sintropix doesn't credit it to the invoice's Partner. It books the rest on the Entity's Suspense Account instead.
@@ -792,7 +829,7 @@ The valuation of foreign lines can also answer the refusals of a [manual Ledger 
 
 ### In the app
 
-When you match a Movement to a foreign item, the panel proposes the units at the published rate. The proposal is capped at the item's open units, and moved to the nearest partial the item accepts. When that move would cross the 5% bound, the field stays empty, and you type the units the Movement pays. The **Diferencia de cambio** row shows the amount and whether it's a **Ganancia** or a **Pérdida**.
+When you match a Movement to a foreign item in **Elegir facturas**, the settlement editor proposes the units at the published rate. The proposal is capped at the item's open units, and moved to the nearest partial the item accepts. When that move would cross the 5% bound, the field stays empty, and you type the units the Movement pays. The **Diferencia de cambio** row shows the amount and whether it's a **Ganancia** or a **Pérdida**.
 
 When the bound asks for a reason, the panel shows the implied rate, the published rate, and the distance, and asks for **Motivo de la diferencia de cambio**. **Conciliar** stays disabled until you fill it in.
 
