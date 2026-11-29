@@ -39,7 +39,7 @@ Sintropix introduces a small set of concepts that shape how your financial data 
     - An **entity with no Basis** keeps one set of books, exactly as before.
     - An **entity with at least one Basis** states its facts under more than one measure. Every report reads one Basis (its common entries plus the entries of that Basis), and every basis-scoped read must name which Basis with a `basisId` query parameter.
     - A ledger entry either names a Basis (it counts in that Basis only) or names none (a **common entry**, counting in every Basis).
-    - Invoices and bank movements are facts every Basis shares, so the entries that book them are always common. A Basis entry cannot post to an account of Sub-type `cash`, `receivable`, `payable`, `expense_rendition_payable`, `credit_card`, or `loan`. See [Common-only accounts](/api-reference/bases#common-only-accounts).
+    - Invoices and bank movements are facts every Basis shares, so the entries that book them are always common. A Basis entry cannot post to an account of Sub-type `cash`, `receivable`, `payable`, `reimbursement_payable`, `credit_card`, or `loan`. See [Common-only accounts](/api-reference/bases#common-only-accounts).
     - A reversal stays in the Basis of its original. An allocation, and every pair inside a match, must stay within a single Basis.
 
     Bases share the entity's chart of accounts, functional currency, and ledger lock date. See the [Bases API](/api-reference/bases) for the model and the exact rule.
@@ -126,7 +126,7 @@ Sintropix introduces a small set of concepts that shape how your financial data 
     - Bind, change, or remove an [Agent Channel](/api-reference/agent-channels), because it decides which Organization a place speaks for.
     - Change Memberships or Roles.
     - Connect, renew, or disconnect an [Integration](/api-reference/integrations), or change its purpose.
-    - Set the [Expense Claim Approver](/api-reference/expense-claims), so he never chooses who approves expense claims.
+    - Set the [Reimbursement Approver](/api-reference/reimbursements#access), so he never chooses who approves Reimbursements.
     - Rename or delete the Organization, or reach another Organization.
 
     A person with the right Role does these in the app.
@@ -146,12 +146,12 @@ Loading data from its source, such as the movements of a bank account, isn't a d
     - **Find mistakes**: review what changed in the books since the last check, and report anything wrong or suspicious.
     - **Partners**: find a Partner for Bank Movements that have none and a clear candidate, and find duplicate Partners.
     - **Unanswered questions**: ask again, once, each question nobody answered for more than a day, and drop the ones the ERP or the wiki now answers.
-    - **Load records** (once a day): load the new records of each bank account, card, and Source, such as Ontop or Rindegastos, that his daily load names, and report what he loaded and what he couldn't load, with why.
+    - **Load records** (once a day): load the new records of each bank account, card, and Source, such as Ontop, and the new expenses of Rindegastos, that his daily load names, and report what he loaded and what he couldn't load, with why.
     - **Dream** (once a day, late in the day): see **Company wiki** below.
 
     **Set Erwin up for your Organization.** Sintropix staff can ask Erwin to set himself up for your Organization, for example *"configúrate"*. He then sets the routines that each Organization starts with: he reacts to what arrives, loads each day what no feed loads, follows up what stays pending, and dreams each night. The setup takes a few messages:
 
-    1. **Survey.** Erwin reviews what the Organization has, and changes nothing: each bank account and card, with its feed and the date of its newest movement; each Source, such as Ontop or Rindegastos, and whether it has a feed; which of those with no feed he can load himself; each email account and file Integration; and who the wiki names to answer questions about the books.
+    1. **Survey.** Erwin reviews what the Organization has, and changes nothing: each bank account and card, with its feed and the date of its newest movement; each Source, such as Ontop, and whether it has a feed; which of those with no feed he can load himself; each email account and file Integration; and who the wiki names to answer questions about the books.
     2. **Ask.** He posts what he found, and each question that only staff can answer, with his proposal, so that staff can answer *"sí a todo"*. He asks what he loads each day, the time zone and hours (he proposes the load at 07:00, Follow-ups at 09:00 on working days, and the dream at 23:00), who answers questions about the books when the wiki names nobody, and which starter rules go on his list of decisions. He skips a question that he already knows the answer to. Staff can accept, change, or refuse each proposal. He sets nothing until staff answers.
     3. **Set.** He sets only what staff accepted. He adds each accepted rule to his list, with the changes staff made, and signs it with who accepted it and the date, for example *(Sol, 2026-11-09)*. He writes in the wiki who answers questions about the books. He sets one watch that wakes him for each new Bank Movement or Invoice, whether a feed or a person wrote it, and for each Email that arrives at a connected email account. He sets the daily timers: **Load records**, only when there's something he loads; **Follow-ups**, which also asks again the unanswered questions; and **Dream**.
     4. **Tell.** He posts what is set now: each rule on his list, the watch, each timer with its hours, what he loads, and what waits for a person, such as an account he can't load, whose statement a person loads.

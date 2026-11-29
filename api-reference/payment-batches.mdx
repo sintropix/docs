@@ -1,14 +1,14 @@
 ---
 title: "Sintropix Payment Batches API: Plan Supplier Payments"
 sidebarTitle: "Payment Batches"
-description: "Draft a Payment Batch (nómina) from the purchase invoices an Entity still owes, name and label it, add manual payments, mark it Ready, reopen it to fix a mistake, and download the BCI, Global66, Banco Estado, or Banco de Chile transfer file."
+description: "Draft a Payment Batch (nómina) from the purchase invoices and Reimbursements an Entity still owes, name and label it, add manual payments, mark it Ready, reopen it to fix a mistake, and download the BCI, Global66, Banco Estado, or Banco de Chile transfer file."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
 
-A Payment Batch (**Nómina** in the app) is a set of payments an Entity sends to its bank together, on one payment date. A batch names no paying account: you choose the [Bank Account](/api-reference/bank-accounts) a bank file pays from when you [download the file](#download-the-bank-file), because orders in other currencies don't leave from it. Each line of a batch is a **Payment Order** (**Pago**): it pays a purchase [Invoice](/api-reference/invoices), or it's a manual payment with no document. A manual payment can go to a [Partner](/api-reference/partners), or to one of the Entity's own Bank Accounts as a [transfer](#transfers-to-an-own-bank-account).
+A Payment Batch (**Nómina** in the app) is a set of payments an Entity sends to its bank together, on one payment date. A batch names no paying account: you choose the [Bank Account](/api-reference/bank-accounts) a bank file pays from when you [download the file](#download-the-bank-file), because orders in other currencies don't leave from it. Each line of a batch is a **Payment Order** (**Pago**): it pays a purchase [Invoice](/api-reference/invoices) or a [Reimbursement](/api-reference/reimbursements), or it's a manual payment with no document. A manual payment can go to a [Partner](/api-reference/partners), or to one of the Entity's own Bank Accounts as a [transfer](#transfers-to-an-own-bank-account).
 
-Each Payment Order states its own currency. An order that pays an Invoice is in the Invoice's currency. A manual order is in the currency you choose. One batch can mix currencies, so it totals each currency apart and converts nothing.
+Each Payment Order states its own currency. An order that pays an Invoice or a Reimbursement is in that document's currency. A manual order is in the currency you choose. One batch can mix currencies, so it totals each currency apart and converts nothing.
 
 The bank files carry only the orders in `CLP`. You pay an order in another currency at the bank by hand, such as a USD payment to a foreign vendor. It still counts in the batch's totals and appears in the movements spreadsheet. Its payee needs no Chilean RUT and no Bank Details.
 
@@ -16,9 +16,9 @@ A Payment Order records what you intend to pay. It posts nothing to the ledger. 
 
 Use Payment Batches to prepare a supplier payment run:
 
-1. List the [Payables to Plan](/api-reference/reports#payables-to-plan): the purchase invoices the Entity still owes.
+1. List the [Payables to Plan](/api-reference/reports#payables-to-plan): the purchase invoices and Reimbursements the Entity still owes.
 2. [Create a Draft](#post-/payment-batches) with the payment date. Optionally give it a [name and a label](#name-and-label).
-3. [Add invoices](#post-/payment-batches/paymentbatchid/invoice-payment-orders) and [manual payments](#post-/payment-batches/paymentbatchid/payment-orders), and adjust amounts or memos. In the app, **Agregar cuentas por pagar** lists the payables in every currency and lets you search them by payee, document number, or Amount to Plan. Its **Fuente** selector and **Filtros** menu work as in **Compras**; see [Orders in the app](#orders-in-the-app).
+3. [Add invoices and Reimbursements](#post-/payment-batches/paymentbatchid/payable-payment-orders) and [manual payments](#post-/payment-batches/paymentbatchid/payment-orders), and adjust amounts or memos. In the app, **Agregar cuentas por pagar** lists the payables in every currency and lets you search them by payee, document number, or Amount to Plan. Its **Fuente** selector and **Filtros** menu work as in **Compras**; see [Orders in the app](#orders-in-the-app).
 4. [Mark it Ready](#post-/payment-batches/paymentbatchid/mark-ready). This freezes the batch.
 5. [Download the bank file](#download-the-bank-file) in the app, choosing the bank and, for BCI, the account to debit. Banco Estado's and Banco de Chile's files can also be downloaded through the API, with [`GET /bank-file`](#get-/payment-batches/paymentbatchid/bank-file). Upload it to your bank's or Global66's portal.
 
@@ -57,11 +57,11 @@ In the app:
 
 ## Amount to Plan
 
-The **Amount to Plan** of a purchase invoice is what it still owes minus what Payment Orders already plan for it, in the Invoice's currency:
+The **Amount to Plan** of a purchase invoice or a Reimbursement is what it still owes minus what Payment Orders already plan for it, in its own currency:
 
-- An unbooked invoice owes its `total`. A booked invoice owes the Open Amount of its Control Line.
-- Every order that names the invoice counts, in every batch, Draft or Ready.
-- An invoice [excluded from the books](/api-reference/invoices#exclude-an-invoice-from-the-books) owes nothing, so it has nothing to plan.
+- An unbooked invoice owes its `total`, and an unbooked Reimbursement its `amount`. Once booked, each owes the Open Amount of its Control Line.
+- Every order that names the document counts, in every batch, Draft or Ready.
+- An invoice [excluded from the books](/api-reference/invoices#exclude-an-invoice-from-the-books) owes nothing, and neither does an excluded Reimbursement, so neither has anything to plan.
 
 Editing an order can plan more than the invoice owes. Sintropix accepts it, and the invoice's Amount to Plan goes below zero. The app flags it as a warning.
 
@@ -89,22 +89,22 @@ A Bank Account that a transfer order names can't be [deleted](/api-reference/ban
 
 ## Orders in the app
 
-The batch's table shows, for each order that pays an invoice:
+The batch's table shows, for each order that pays an invoice or a Reimbursement:
 
 | Column | What it shows |
 | --- | --- |
-| **Documento** | The invoice's [document name](/api-reference/invoices#document-names) (`documentName`), such as `FE-3671911`, and its due date. Click the name to open the invoice, or hover over it and click **Copiar documento** to copy it. |
-| **Monto total** | The invoice's `total`. |
-| **Saldo pendiente** | What the invoice still owes (`owedAmount`): its total while unbooked, the Open Amount of its Control Line once booked, and 0 when it's excluded from the books. |
+| **Documento** | The invoice's [document name](/api-reference/invoices#document-names) (`documentName`), such as `FE-3671911`, and its due date. Click the name to open the invoice, or hover over it and click **Copiar documento** to copy it. A Reimbursement reads **Rendición N.º** and its `number`, with its expense date, and the link opens it in **Rendiciones**. |
+| **Monto total** | The invoice's `total`, or the Reimbursement's `amount`. |
+| **Saldo pendiente** | What the document still owes (`owedAmount`): its total while unbooked, the Open Amount of its Control Line once booked, and 0 when it's excluded from the books. |
 | **Pago** | What this batch pays (`amount`). On a Draft, hover over it to copy or edit it. On a Ready batch, a lock shows instead. |
 
 A manual order shows **—** under **Monto total** and **Saldo pendiente**. Lowering **Pago** doesn't change the other two columns.
 
-**Agregar cuentas por pagar** shows the same **Monto total** and **Saldo pendiente** for each invoice, and its **Pago previsto** when it has one. When orders in other batches already plan part of the balance, a line such as *$150.000 ya en nóminas* shows how much. Picking the invoice adds an order for what is left, its [Amount to Plan](#amount-to-plan).
+**Agregar cuentas por pagar** lists invoices and Reimbursements together. It shows the same **Monto total** and **Saldo pendiente** for each one, and an invoice's **Pago previsto** when it has one. When orders in other batches already plan part of the balance, a line such as *$150.000 ya en nóminas* shows how much. Picking the document adds an order for what is left, its [Amount to Plan](#amount-to-plan).
 
 When it opens, **Agregar cuentas por pagar** already selects the invoices whose [Pago previsto](/api-reference/invoices#expected-settlement-date) falls on or before the batch's payment date, and a line says how many it selected. It's a suggestion: change the selection freely, and nothing is added until you confirm. When no invoice qualifies, nothing is selected.
 
-To narrow the list, use **Filtros**, as on **Compras**. It filters by **Fuente** (the invoices of one [Source](/api-reference/sources)), **Documento tributario**, **Contacto**, **Moneda**, **Estado de pago**, **Estado SII**, **Seguimiento**, issue and due dates, **Período tributario**, **Monto**, **Conversación**, and the expected payment date (**Previsto esta semana**, **Previsto este mes**, **Sin fecha prevista**, **Vencido sin fecha prevista**) (whether the invoice has an ERP Thread in the Chat). Each active filter shows as a chip you can remove.
+To narrow the list, use **Filtros**, as on **Compras**. It filters by **Fuente** (the invoices of one [Source](/api-reference/sources)), **Documento tributario**, **Contacto**, **Moneda**, **Estado de pago**, **Estado SII**, **Seguimiento**, issue and due dates, **Período tributario**, **Monto**, **Conversación**, and the expected payment date (**Previsto esta semana**, **Previsto este mes**, **Sin fecha prevista**, **Vencido sin fecha prevista**) (whether the invoice has an ERP Thread in the Chat). Each active filter shows as a chip you can remove. A filter on a fact that only an invoice has, such as **Fuente**, **Documento tributario**, the due date, or **Período tributario**, leaves the Reimbursements out.
 
 A due-date filter keeps the invoices with no due date. The API takes the same filters on [Payables to Plan](/api-reference/reports#payables-to-plan).
 
@@ -137,12 +137,14 @@ Each element of `paymentOrders`:
 | `paymentBatchId` | uuid | The batch the order belongs to. |
 | `partnerId` | uuid \| null | The payee [Partner](/api-reference/partners). `null` for a transfer order. |
 | `toBankAccountId` | uuid \| null | The Entity's [Bank Account](/api-reference/bank-accounts) a [transfer order](#transfers-to-an-own-bank-account) pays into. `null` for every other order. |
-| `invoiceId` | uuid \| null | The Invoice the order pays. `null` for a manual order, or when the Invoice was deleted. |
-| `currency` | string | ISO 4217 code of the order. An order that pays an Invoice is in the Invoice's currency. |
+| `invoiceId` | uuid \| null | The Invoice the order pays. `null` for a manual order, for an order that pays a Reimbursement, or when the Invoice was deleted. |
+| `reimbursementId` | uuid \| null | The [Reimbursement](/api-reference/reimbursements) the order pays. `null` for every other order. |
+| `currency` | string | ISO 4217 code of the order. An order that pays an Invoice or a Reimbursement is in that document's currency. |
 | `amount` | integer | Amount to pay, greater than zero. |
 | `memo` | string \| null | Glosa: the message that travels with the transfer. |
 | `payee` | object | `{ name, country, taxId, website, bankDetails, bankAccountName }` of the payee. For an order to a Partner, these are the Partner's, `bankDetails` is its [Bank Details](/api-reference/partners#bank-details), or `null` when it has none, and `bankAccountName` is `null`. For a transfer order, the payee is the Entity: `name`, `country`, and `taxId` are the Entity's, `bankAccountName` is the destination account's name, and `bankDetails` holds the account's `bankCode`, `accountKind`, and `accountNumber`, or is `null` until the account has all three. |
 | `invoice` | object \| null | `{ documentNumber, documentName, issueDate, dueDate, total, owedAmount, amountToPlan, dteTypeCode, dteFolio, dteTypeLabel }` of the Invoice. `documentName` is its [document name](/api-reference/invoices#document-names), such as `FE-3671911`. `owedAmount` is what it still owes: its `total` while unbooked, the Open Amount of its Control Line once booked, and `0` when it's [excluded from the books](/api-reference/invoices#exclude-an-invoice-from-the-books). `amountToPlan` is its current [Amount to Plan](#amount-to-plan). `dteTypeCode` and `dteTypeLabel` name the SII type of the DTE behind it, or `null` when no DTE backs it. `dteFolio` is that DTE's SII folio, an integer, or `null` when no DTE backs the Invoice. It can differ from `documentNumber`, which is the number recorded on the Invoice. `null` when `invoiceId` is null. |
+| `reimbursement` | object \| null | `{ number, expenseDate, amount, owedAmount, amountToPlan }` of the Reimbursement. `owedAmount` is what it still owes: its `amount` while unbooked, the Open Amount of its Control Line once booked, and `0` when it's excluded. `amountToPlan` is its current [Amount to Plan](#amount-to-plan). `null` when `reimbursementId` is null. |
 | `createdAt`, `updatedAt` | ISO 8601 timestamp | Row timestamps. |
 
 ## GET `/payment-batches`
@@ -222,33 +224,39 @@ Delete a Draft and its orders. A Ready batch can't be deleted: [reopen it](#post
 
 **Response:** the Payment Batch object as it was before deletion, with its orders.
 
-## POST `/payment-batches/:paymentBatchId/invoice-payment-orders`
+## POST `/payment-batches/:paymentBatchId/payable-payment-orders`
 
-Add purchase invoices to a Draft. Each invoice becomes an order for its current [Amount to Plan](#amount-to-plan), in the Invoice's currency, paid to the Invoice's Partner. The order starts with the Invoice's `memo` as its glosa, so an [Expense Rendition](/api-reference/expense-claims) carries the claim's memo. An Invoice with no memo, such as most SII invoices, gives an order with none. Invoices in any currency can join the same batch.
+Add purchase invoices and [Reimbursements](/api-reference/reimbursements) to a Draft. Each one becomes an order for its current [Amount to Plan](#amount-to-plan), in its own currency, paid to its Partner: the supplier of an Invoice, or the person a Reimbursement pays back. The order starts with the document's `memo` as its glosa. A document with no memo, such as most SII invoices, gives an order with none. Documents in any currency can join the same batch.
 
 **Body**
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `paymentOrders` | array | Yes | At least one `{ "id": "<uuid>", "invoiceId": "<uuid>" }`. `id` is the client-generated id of the new order. An `id` or an `invoiceId` listed twice is refused with `400`. |
+| `paymentOrders` | array | Yes | At least one order. Each is `{ "id": "<uuid>", "invoiceId": "<uuid>" }` or `{ "id": "<uuid>", "reimbursementId": "<uuid>" }`, never both. `id` is the client-generated id of the new order. An `id`, an `invoiceId`, or a `reimbursementId` listed twice is refused with `400`. |
 
 Each invoice must be a Payable to Plan of the batch:
 
 - A `payable` Invoice of kind `invoice`. A credit note, a [`tax_only`](/api-reference/invoices#tax-only-documents) document, or a receivable is refused with `PAYMENT_ORDER_INVOICES_NOT_PAYABLE_ERROR`.
 - With an Amount to Plan above zero. Otherwise `PAYMENT_ORDER_INVOICES_NOTHING_TO_PLAN_ERROR`.
 
-Each of these errors answers `409` and lists every offending invoice in `params.invoiceIds`, so you can fix them all in one pass. Nothing is added when any invoice is refused.
+Each Reimbursement must be one too:
+
+- Approved, with status `needs_review` or `booked`. One that waits for approval, or that is rejected or excluded, is refused with `PAYMENT_ORDER_REIMBURSEMENTS_NOT_PAYABLE_ERROR`.
+- With an Amount to Plan above zero. Otherwise `PAYMENT_ORDER_REIMBURSEMENTS_NOTHING_TO_PLAN_ERROR`.
+
+Each of these errors answers `409` and lists every offending document, in `params.invoiceIds` or `params.reimbursementIds`, so you can fix them all in one pass. A Reimbursement id the Entity doesn't have answers `404` with `REIMBURSEMENT_NOT_FOUND_ERROR`. Nothing is added when any document is refused.
 
 **Response** (`201`): the Payment Batch object.
 
 ```bash
-curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/payment-batches/$PAYMENT_BATCH_ID/invoice-payment-orders" \
+curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/payment-batches/$PAYMENT_BATCH_ID/payable-payment-orders" \
   -H "x-api-key: $SINTROPIX_API_KEY" \
   -H "x-audit-actor: my-agent" \
   -H "Content-Type: application/json" \
   -d '{
     "paymentOrders": [
-      { "id": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e", "invoiceId": "6f1c2b1e-0d1a-4c7b-9a3e-2b8f5d0e1a11" }
+      { "id": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e", "invoiceId": "6f1c2b1e-0d1a-4c7b-9a3e-2b8f5d0e1a11" },
+      { "id": "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f", "reimbursementId": "3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c" }
     ]
   }'
 ```
@@ -304,14 +312,14 @@ Edit an order of a Draft.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `amount` | integer | No | Greater than zero. It may plan more than the invoice owes; see [Amount to Plan](#amount-to-plan). |
+| `amount` | integer | No | Greater than zero. It may plan more than the invoice or Reimbursement owes; see [Amount to Plan](#amount-to-plan). |
 | `memo` | string \| null | No | Trimmed, non-empty. `null` clears it. |
 
 **Response:** the Payment Batch object.
 
 ## DELETE `/payment-batches/:paymentBatchId/payment-orders/:paymentOrderId`
 
-Remove an order. This works on a Draft and on a Ready batch, so you can take out a payment the bank rejected. Removing an order returns its amount to the invoice's Amount to Plan.
+Remove an order. This works on a Draft and on a Ready batch, so you can take out a payment the bank rejected. Removing an order returns its amount to the Amount to Plan of the invoice or Reimbursement it pays.
 
 **Response:** the Payment Batch object.
 
@@ -419,10 +427,10 @@ Each order in `CLP` fills one row of the BCI file:
 | Rut Beneficiario, Dig. Verif. | The payee's RUT, split into body and check digit. For a transfer order, the Entity's RUT. |
 | Nombre Beneficiario | The payee's name, cut to 30 characters: the Partner's, or the Entity's for a transfer order. |
 | Monto Transferencia | The amount, in whole pesos. |
-| Nro.Factura Boleta | The SII folio of the DTE behind the Invoice, as a number. Empty when no DTE backs the Invoice, even when it has a document number such as `RG-81308368`, because BCI reads this column as an SII folio. Empty for a manual order. |
+| Nro.Factura Boleta | The SII folio of the DTE behind the Invoice, as a number. Empty when no DTE backs the Invoice, even when it has a document number such as `INV-2041`, because BCI reads this column as an SII folio. Empty for a Reimbursement's order and a manual order. |
 | Nº Orden de Compra | Empty. |
 | Tipo de Pago | `PRV` for a boleta de honorarios (BHE or BTE), `OTR` otherwise. |
-| Mensaje Destinatario | The order's memo. Without one, the SII type and number of the document, for example `Factura Electrónica 10819`, or `Factura` and the number when no DTE backs the Invoice. Empty for a manual order with no memo. |
+| Mensaje Destinatario | The order's memo. Without one, the SII type and number of the document, for example `Factura Electrónica 10819`, or `Factura` and the number when no DTE backs the Invoice. A Reimbursement's order reads `Rendición` and its number, for example `Rendición 42`. Empty for a manual order with no memo. |
 | Email Destinatario | The notification email of the payee's Bank Details. |
 | Cuenta Destino inscrita como | `Cuenta` followed by the payee's name, cut to 25 characters. |
 
@@ -476,10 +484,10 @@ Each **SUBDET** line fills the first five columns and leaves the other four empt
 | Column | Value |
 | --- | --- |
 | 1 | `2`, the record type. |
-| 2 | The Invoice's issue date, as `DDMMAAAA`. The batch's payment date for a manual order. |
+| 2 | The Invoice's issue date, or the Reimbursement's expense date, as `DDMMAAAA`. The batch's payment date for a manual order. |
 | 3 | The order's amount, in whole pesos. |
-| 4 | The SII folio of the DTE behind the Invoice. `0` when no DTE backs it, and for a manual order. |
-| 5 | The SII type of that DTE, such as `33` or `34`, when Banco Estado lists it: `30`, `32`, `33`, `34`, `35`, `38`, `39`, `41`, `45`, `46`, `55`, `56`, `60`, or `61`. `99` (Otros) for any other type, an Invoice with no DTE, and a manual order. |
+| 4 | The SII folio of the DTE behind the Invoice, or the Reimbursement's `number`. `0` when no DTE backs the Invoice, and for a manual order. |
+| 5 | The SII type of that DTE, such as `33` or `34`, when Banco Estado lists it: `30`, `32`, `33`, `34`, `35`, `38`, `39`, `41`, `45`, `46`, `55`, `56`, `60`, or `61`. `99` (Otros) for any other type, an Invoice with no DTE, a Reimbursement, and a manual order. |
 
 ### Banco de Chile file
 
@@ -504,7 +512,7 @@ The payee's name and the description carry no accents and no ñ: each accented l
 | CÓDIGO BANCO | The payee's three-digit CMF bank code. |
 | NÚMERO CUENTA | The account number, with only its letters and digits. For a CuentaRUT, a sight account at Banco Estado whose number is the payee's RUT, with or without its check digit, the RUT body. |
 | MONTO PAGO | The amount, in whole pesos. |
-| DESCRIPCIÓN PAGO | The order's memo. Without one, the SII type and number of the document, for example `Factura Electronica 10819`, or `Factura` and the number when no DTE backs the Invoice. With no accents, cut to 119 characters. Empty for a manual order with no memo. |
+| DESCRIPCIÓN PAGO | The order's memo. Without one, the SII type and number of the document, for example `Factura Electronica 10819`, or `Factura` and the number when no DTE backs the Invoice. A Reimbursement's order reads `Rendicion` and its number. With no accents, cut to 119 characters. Empty for a manual order with no memo. |
 | MAIL DE DESTINO PARA AVISO | The notification email of the payee's Bank Details. |
 | MENSAJE | Empty. |
 
@@ -517,6 +525,6 @@ Each file reads each payee's Bank Details, and each destination account of a tra
 | `200` | Success on `GET` (including the bank file), `PATCH`, `DELETE`, `POST /mark-ready`, and `POST /reopen`. |
 | `201` | Payment Batch created, or orders added. |
 | `400` | Validation error, including an unknown body field such as `bankAccountId`, a missing or unknown `bank` on `GET /bank-file`, a manual order with both or neither of `partnerId` and `toBankAccountId`, an unknown currency on a manual order (`UNKNOWN_CURRENCY_ERROR`), or missing `x-audit-actor` on a key-authenticated mutation. |
-| `404` | Entity, Payment Batch (`PAYMENT_BATCH_NOT_FOUND_ERROR`), Payment Order (`PAYMENT_ORDER_NOT_FOUND_ERROR`), Partner, Invoice, or Bank Account (`BANK_ACCOUNT_NOT_FOUND_ERROR`) not found. |
-| `409` | The batch is Ready (`PAYMENT_BATCH_READY_ERROR`), the bank file of a Draft is requested (`PAYMENT_BATCH_NOT_READY_ERROR`), an id already exists, an invoice isn't a Payable to Plan, the batch isn't complete for Ready, the Partner is merged, or the orders of one invoice would add up past 2^53 − 1 minor units (`PAYMENT_ORDER_INVOICE_PLAN_TOO_LARGE_ERROR`). |
+| `404` | Entity, Payment Batch (`PAYMENT_BATCH_NOT_FOUND_ERROR`), Payment Order (`PAYMENT_ORDER_NOT_FOUND_ERROR`), Partner, Invoice, Reimbursement (`REIMBURSEMENT_NOT_FOUND_ERROR`), or Bank Account (`BANK_ACCOUNT_NOT_FOUND_ERROR`) not found. |
+| `409` | The batch is Ready (`PAYMENT_BATCH_READY_ERROR`), the bank file of a Draft is requested (`PAYMENT_BATCH_NOT_READY_ERROR`), an id already exists, an invoice or a Reimbursement isn't a Payable to Plan, the batch isn't complete for Ready, the Partner is merged, or the orders of one invoice or Reimbursement would add up past 2^53 − 1 minor units (`PAYMENT_ORDER_INVOICE_PLAN_TOO_LARGE_ERROR` with `params.invoiceId`, `PAYMENT_ORDER_REIMBURSEMENT_PLAN_TOO_LARGE_ERROR` with `params.reimbursementId`). |
 | `422` | A transfer order names a `card` account (`BANK_ACCOUNT_IS_CARD_ERROR`), or a currency other than its account's (`PAYMENT_ORDER_TRANSFER_CURRENCY_MISMATCH_ERROR`), or the bank file would carry none of the batch's orders (`PAYMENT_BATCH_BANK_FILE_EMPTY_ERROR`). |

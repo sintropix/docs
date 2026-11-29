@@ -1,0 +1,627 @@
+---
+title: "Sintropix Reimbursements API: Approve, Review, and Book Rendiciones"
+sidebarTitle: "Reimbursements"
+description: "Record an expense a person paid with their own money, let the Organization's Approver approve or reject it, and book it to the Rendición por pagar account. Review what keeps a Reimbursement from booking, name the Reimbursement Categories of each Entity, and set the Approver and the account each Entity books with."
+---
+
+import AppLink from "/snippets/app-link.mdx"
+
+A **Reimbursement** (rendición) is one expense that a person paid with their own money and that the Entity owes back. It is its own record, not an Invoice: it holds the expense from the moment someone submits it until it is booked and paid.
+
+A Reimbursement moves through four phases:
+
+1. **Approval.** It waits until the Organization's **Approver**, or a Sintropix Superadmin, approves or rejects it. A rejection is final.
+2. **Review.** Once approved, Sintropix books it at once, unless something keeps it from booking. Then it waits in review, with [review flags](#review-flags) that say why. You fix what a flag names and book it, or exclude it.
+3. **Booked.** Its booking posts one Ledger Entry. Its credit to the **Rendición por pagar** account, with the person as Partner, is the Reimbursement's Control Line. See [What booking posts](#what-booking-posts).
+4. **Paid.** You pay it from a [Payment Batch](/api-reference/payment-batches), like any payable. It's a payable to plan once it's approved, booked or not, unless it's excluded. Its `paymentStatus` reads from the Allocations of its Control Line.
+
+An importer whose own tool already approved the expense creates it approved, so it skips the first phase. The [Xpendit expense Feed](/api-reference/source-feeds#expense-feeds) and Erwin's Rindegastos loads work this way.
+
+<AppLink
+  url="https://app.sintropix.com/{entityId}/reimbursements?status=pending_approval"
+  note="Rendiciones. The status parameter picks the view: pending_approval (Por aprobar), needs_review (Por revisar), booked (Contabilizadas), or rejected_or_excluded (Rechazadas / Excluidas). Add open={reimbursementId} to open a Reimbursement's side panel. Nueva rendición creates one."
+/>
+
+## Concepts
+
+- **Person.** The Partner who paid the expense and is paid back, never the merchant.
+- **Amount and currency.** `amount`, in the minor units of `currency`, is what the Entity pays back. It can be any currency Sintropix knows, not only the Entity's functional currency. When the receipt states another currency or amount, for example a purchase abroad, record it in `receiptCurrency` and `receiptAmount`. Those two are information only: the booking and the payment use `currency` and `amount`.
+- **Receipt Kind.** What the person holds as proof. It decides what the booking debits. See [What booking posts](#what-booking-posts).
+  - `receipt`: a receipt with no tax effect for the Entity, such as a boleta, or no document at all.
+  - `invoice`: the supplier's tax document issued to the Entity, such as a factura electrónica issued to the Entity's RUT. The supplier's own payable Invoice reaches the books from the tax authority, and the Reimbursement settles it.
+- **Merchant.** `merchantName`, `merchantTaxId`, and `documentNumber` describe where the person spent the money. For an `invoice`, the merchant's tax ID and the document number are how Sintropix finds the supplier's Invoice. A `merchantTaxId` that reads as a Chilean RUT is stored in canonical form, such as `76086428-5`, so it matches the Partner's.
+- **Target Invoice.** The supplier's payable Invoice that an `invoice` Reimbursement settles. See [Linking the supplier's Invoice](#linking-the-suppliers-invoice).
+- **Reimbursement Category.** What the expense was spent on, such as "Alimentación" or "Movilización". Each Entity names its own categories, and each one can carry an expense account. See [Reimbursement Categories](#reimbursement-categories).
+- **Expense account.** The account a `receipt` debits: the Reimbursement's own `expenseAccountId`, or else its category's account. It must be an account of type `cost_of_goods_sold`, `operating_expense`, or `other_expense`.
+- **Number.** Each Reimbursement takes the next number of its Entity when you create it: 1, 2, 3, and so on. Numbers never repeat within an Entity, not even the number of a deleted Reimbursement.
+- **Approver.** The one User of the Organization who approves and rejects the Reimbursements of all its Entities. It must be a member with the `client` Role: someone of the client's own team, never Sintropix staff or a `viewer`. The Approver role ends when the User's Membership ends.
+- **Superadmin.** A Sintropix Superadmin can also approve and reject any pending Reimbursement of an Organization where they hold a `staff` or `client` Membership, beside the Approver and also when the Organization has no Approver. Only from a signed-in session: their API keys and connected apps decide only if the Superadmin is the Approver.
+
+Who approved, rejected, booked, or excluded a Reimbursement, and when, is in the [Audit Trail](/api-reference/audit-trail) and in the **Actividad** feed of its side panel.
+
+## Statuses
+
+Sintropix derives the status of a Reimbursement from what happened to it, and never stores it:
+
+| Status | Meaning | In the app |
+| --- | --- | --- |
+| `pending_approval` | Waits for the Approver. You can still edit or delete it. | **Por aprobar** |
+| `needs_review` | Approved, but not booked yet. Its `reviewFlags` say why. | **Por revisar** |
+| `booked` | Holds its booking: `bookingEntryId`, `controlLineId`, and `controlAccountId` are set. | **Contabilizadas** |
+| `rejected` | The Approver rejected it, with a `rejectionReason`. Final. | **Rechazadas / Excluidas** |
+| `excluded` | Kept out of the books from review, with an `exclusionReason`. You can include it again. | **Rechazadas / Excluidas** |
+
+```text
+pending_approval ──approve──► needs_review ──book──► booked
+       │                         │    ▲                 │
+     reject                exclude    include       unbook or reverse
+       ▼                         ▼    │                 │
+    rejected                    excluded                └──► needs_review
+```
+
+An act that the current status doesn't allow is refused with `409` and `REIMBURSEMENT_STATUS_INELIGIBLE_ERROR`, with `params.status`.
+
+If you [unbook](/api-reference/ledger-entries#delete-/api/entities/entityid/ledger/entries/entryid) or [reverse](/api-reference/ledger-entries#post-/api/entities/entityid/ledger/entries/entryid/reverse) a Reimbursement's booking entry, the Reimbursement loses its booking and returns to `needs_review`.
+
+## Review flags
+
+While a Reimbursement is `needs_review`, `reviewFlags` lists every reason it can't book yet. Sintropix computes them each time you read it, from the Reimbursement, its Target Invoice, and the Entity's lock date, so a flag clears as soon as its cause is fixed. A Reimbursement in any other status has no flags.
+
+| Flag | Receipt Kind | Meaning | What to do |
+| --- | --- | --- | --- |
+| `missing_account` | `receipt` | Neither the Reimbursement nor its category has an expense account. | Set `expenseAccountId`, or a `categoryId` whose category has an account. |
+| `waiting_for_invoice` | `invoice` | No Target Invoice is linked. | Wait: it links itself when the supplier's Invoice lands. Or set `targetInvoiceId` yourself. |
+| `invoice_unbooked` | `invoice` | The Target Invoice isn't booked yet. | Book the supplier's Invoice. The Reimbursement then books itself. |
+| `invoice_excluded` | `invoice` | The Target Invoice is excluded from the books. | Include it again, or set another `targetInvoiceId`. |
+| `invoice_amount_unavailable` | `invoice` | The Target Invoice owes less than the Reimbursement's `amount`, because something already settled all or part of it. | Set the right Target Invoice, or exclude a duplicate Reimbursement. |
+| `category_mismatch` | `invoice` | The Target Invoice is booked to accounts other than the Reimbursement's expense account. | Fix the category or account, or [book](#post-/reimbursements/reimbursementid/book) with `acceptsInvoiceCategory: true` to accept the Invoice's own booking. |
+| `currency_mismatch` | `invoice` | The Target Invoice is in another currency than the Reimbursement. | Set the right Target Invoice. |
+| `period_locked` | Both | The `expenseDate`, which the booking is dated on, is on or before the Entity's [ledger lock date](/api-reference/entities#patch-/api/entities/entityid/ledger-lock-date). | Move the lock date, or exclude the Reimbursement. |
+
+`category_mismatch` is the only flag you can book over. An `invoice` with no expense account, of its own or from its category, never gets `category_mismatch`. In the app, the side panel lists the flags under **Por qué espera**, each with a hint.
+
+## What booking posts
+
+Booking posts one Ledger Entry, dated on the `expenseDate`, with the Reimbursement's `memo`. Its credit goes to the **Rendición por pagar** account of the Entity's [setting](#before-you-create-reimbursements), with the person as Partner. That line is the Reimbursement's Control Line. The debit depends on the Receipt Kind:
+
+| Receipt Kind | Debit | Why |
+| --- | --- | --- |
+| `receipt` | The expense account: the Reimbursement's own, or its category's. | The expense exists only in the Reimbursement. |
+| `invoice` | The control account of the Target Invoice, with the supplier as Partner. The line settles the Target Invoice's Control Line. | The supplier's Invoice already books the expense and its tax. Debiting an expense account would book it twice. |
+
+So an `invoice` Reimbursement moves the debt from the supplier to the person in one step: the supplier's Invoice reads as paid, and the Entity owes the person instead. You don't match anything by hand.
+
+When `currency` isn't the Entity's functional currency, both lines are in `currency` and Sintropix values them. When settling the supplier's Invoice needs an exchange difference, the entry gets an Exchange Difference Line. The lines carry no Dimension Value.
+
+An approval, or a create with `approved: true`, tries to book right away. So does linking or booking the Target Invoice of a waiting `invoice` Reimbursement. If anything refuses the booking, including a refusal from the ledger, such as an expense account that [requires a Dimension](/api-reference/dimensions#required-dimensions), the Reimbursement stays `needs_review`. When you book it yourself with [`POST /reimbursements/:reimbursementId/book`](#post-/reimbursements/reimbursementid/book), that refusal is returned to you.
+
+### Linking the supplier's Invoice
+
+An `invoice` Reimbursement needs its Target Invoice before it can book. Sintropix links it for you when exactly one payable Invoice of kind `invoice` of the Entity has a Partner whose tax ID is the Reimbursement's `merchantTaxId` and a `documentNumber` equal to the Reimbursement's. It tries:
+
+- When the Reimbursement is approved, or created with `approved: true`.
+- When you edit a Reimbursement that has no Target Invoice, unless the edit sets `targetInvoiceId`.
+- When a matching payable Invoice lands later, for example from the SII. Sintropix links every approved Reimbursement that waits for it, and tries to book each one.
+
+When you book the Target Invoice, each Reimbursement that targets it books itself in the same request, if no flag stands.
+
+You can also set or clear `targetInvoiceId` by hand with [`PATCH /reimbursements/:reimbursementId`](#patch-/reimbursements/reimbursementid). In the app, pick the invoice under **Factura del proveedor** in the side panel. If you delete the Target Invoice, the Reimbursement loses its link.
+
+## Before you create Reimbursements
+
+Rendiciones needs two settings. Set them in **Configuración → Rendiciones**, at `/{entityId}/settings/reimbursements`, or through the API:
+
+1. **The Approver of the Organization.** Use [`PUT /organizations/:organizationId/reimbursement-approver`](#put-/organizations/organizationid/reimbursement-approver). Approving and rejecting need it, unless the request is a Superadmin's signed-in session.
+2. **The Rendición por pagar account of each Entity.** Use [`PUT /reimbursement-setting`](#put-/reimbursement-setting). It must be a `liability` account with the sub-type [`reimbursement_payable`](/api-reference/chart-of-accounts#reimbursement-payable). Booking needs it. If the Entity already owes its people on a `payable` account, you can [switch its sub-type](/api-reference/chart-of-accounts#sub-type-changes-on-an-account-with-entries) to `reimbursement_payable` even though it has entries.
+
+You can create Reimbursements before you set either one. Without the account, approved Reimbursements wait in review, and booking one by hand is refused with `409` and `REIMBURSEMENT_SETTING_NOT_SET_ERROR`.
+
+To let submitters pick what an expense was instead of an account, also create the Entity's [Reimbursement Categories](#reimbursement-categories) and give each one its expense account.
+
+While the setting names an account, the account keeps its sub-type: a change is refused with `409` and `LEDGER_ACCOUNT_FACT_PINNED_ERROR`. To change it, name another account first.
+
+<AppLink url="https://app.sintropix.com/{entityId}/settings/reimbursements" note="Configuración → Rendiciones: Aprobador, Contabilización (Cuenta Rendición por pagar), and Categorías. Each pick saves at once." />
+
+## Report a rendition to Erwin
+
+A person can also report an expense to Erwin, for example in a Slack channel bound through an [Agent Channel](/api-reference/agent-channels): *"pagué un almuerzo con cliente con mi tarjeta, ¿me lo devuelven?"*. Erwin creates it as a pending Reimbursement, and the Approver approves or rejects it like any other. Erwin never approves or rejects it himself.
+
+1. **Erwin checks the setup.** When the Entity has no [Rendición por pagar account](#before-you-create-reimbursements) or the Organization has no Approver, Erwin creates nothing. He tells you that Rendiciones isn't set up yet, and that someone who keeps the books sets it in **Configuración → Rendiciones**.
+2. **He gets the facts.** Erwin asks for a proof if you sent none: a photo, a receipt, or a screenshot. He reads the date, the merchant, and the amount from it, and asks only for what it doesn't show. The amount is what the Entity pays back, in its functional currency. When the proof is in another currency, he asks what was charged to you in the functional currency, as your card statement shows it, and keeps the proof's own currency and amount as `receiptCurrency` and `receiptAmount`.
+3. **He picks the Receipt Kind.** It's `invoice` when the proof is the supplier's tax document issued to the Entity, such as a factura electrónica to its RUT, and `receipt` otherwise, including when there's no document. For an `invoice`, he records the supplier's tax ID and the document number, so the supplier's Invoice links itself.
+4. **He creates the Reimbursement.** The person who paid is its Partner, never the merchant. Erwin creates the Partner when there's none. The `memo` holds what the expense was and the other facts the Approver needs, such as the payment method.
+5. **He proposes what it was spent on.** Erwin names a [Reimbursement Category](#reimbursement-categories) when one clearly fits and has an expense account. Otherwise he proposes an expense account, following your Organization's practices in his wiki. He never creates a category.
+6. **He attaches the proof** to the Reimbursement.
+
+Erwin answers with the Reimbursement's number, amount, memo, and link, and says that it waits for the Approver. He doesn't say which account he proposed: that's for the Approver.
+
+You can also ask Erwin to review the Reimbursements in **Por revisar**: *"contabiliza las rendiciones"*. For each one, he reads its receipt and its review flags, fixes what he can, such as a missing expense account or a Target Invoice he can find, and books it. He never moves the lock date, and he reports what a person must decide.
+
+## Access
+
+| Route | Who can call it |
+| --- | --- |
+| Read Reimbursements, their files, the categories, the setting, or the Approver | Any member of the Organization |
+| Create, edit, delete, book, exclude, or include a Reimbursement, upload or delete its files, create, change, or delete a category, set the setting, or set the Approver | A member with the `staff` or `client` Role. The Approver they set must be a `client` member. |
+| Approve or reject a Reimbursement | The Approver, from a session or their own API key. Also a Superadmin with a `staff` or `client` Membership, from a signed-in session only. |
+
+A `viewer` who writes receives `403` with `PERMISSION_DENIED_ERROR`. Anyone else who approves or rejects receives `403` with `REIMBURSEMENT_NOT_APPROVER_ERROR`, even a `staff` member, and so does a Superadmin's API key or connected app. When the Organization has no Approver, they receive `409` with `REIMBURSEMENT_APPROVER_NOT_SET_ERROR` instead. See [Access and roles](/api-reference/overview#access-and-roles).
+
+## The Reimbursement object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | uuid | Reimbursement id. You choose it on create. |
+| `entityId` | uuid | Owning Entity. |
+| `number` | integer | The Reimbursement's number in its Entity, from 1. |
+| `status` | enum | `pending_approval`, `needs_review`, `booked`, `rejected`, or `excluded`. See [Statuses](#statuses). |
+| `reviewFlags` | array of enum | Why a `needs_review` Reimbursement can't book yet. Empty in every other status. See [Review flags](#review-flags). |
+| `partnerId` | uuid | The person who paid the expense. |
+| `partnerName`, `partnerWebsite` | string, string or null | The person's name and website. |
+| `expenseDate` | date (`YYYY-MM-DD`) | When the expense was paid. The booking is dated on it. |
+| `currency` | string | ISO currency code of what the Entity pays back. |
+| `amount` | integer | What the Entity pays back, in minor units of `currency`. Always positive. |
+| `receiptCurrency`, `receiptAmount` | string or null, integer or null | The currency and amount the receipt states, when they differ. Both set or both `null`. |
+| `memo` | string or null | What the expense was. |
+| `metadata` | array | Additional Information lines, each `{ "label": string, "value": string }`. Empty array when none. |
+| `receiptKind` | `receipt` \| `invoice` | The proof the person holds. |
+| `merchantName` | string or null | Where the money was spent. |
+| `merchantTaxId` | string or null | The merchant's tax ID. A Chilean RUT is stored in canonical form. |
+| `documentNumber` | string or null | The receipt's document number, such as the factura's folio. |
+| `categoryId`, `categoryName` | uuid or null, string or null | The Reimbursement's [category](#reimbursement-categories). |
+| `expenseAccountId` | uuid or null | The Reimbursement's own expense account. `null` when it uses its category's account, or has none. |
+| `expenseAccountCode`, `expenseAccountName` | string or null | The code and name of the expense account it books to: its own, or else its category's. |
+| `targetInvoiceId` | uuid or null | The [Target Invoice](#linking-the-suppliers-invoice). |
+| `targetInvoice` | object or null | `{ id, documentName, issueDate, currency, total, partnerName }` of the Target Invoice. `documentName` is its [document name](/api-reference/invoices#document-names). |
+| `approvedAt` | ISO datetime or null | When it was approved, or created approved. |
+| `rejectedAt`, `rejectionReason` | ISO datetime or null, string or null | When and why it was rejected. |
+| `excludedAt`, `exclusionReason` | ISO datetime or null, string or null | When and why it was excluded. |
+| `bookingEntryId`, `controlLineId`, `controlAccountId` | uuid or null | The booking entry, its Control Line, and the Rendición por pagar account it credits. All three set when `booked`, all `null` otherwise. |
+| `paymentStatus` | `paid` \| `partial` \| `unpaid` \| null | How much of the Control Line is settled. `null` until booked. |
+| `openAmount` | integer or null | What is still owed to the person, in minor units of `currency`. `null` until booked. |
+| `attachmentCount` | integer | How many files are attached. |
+| `createdAt`, `updatedAt` | ISO datetime | Row timestamps. |
+
+## POST `/reimbursements`
+
+`POST /api/entities/:entityId/reimbursements`
+
+Create a Reimbursement. It starts as `pending_approval`, with the next `number` of its Entity, unless you send `approved: true`.
+
+**Body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | uuid | Yes | Id of the new Reimbursement. You choose it, so a retried request can't create it twice. A second request with the same `id` receives `409` with `REIMBURSEMENT_ALREADY_EXISTS_ERROR`. |
+| `partnerId` | uuid | Yes | The person who paid. A Partner of the Organization. It can't be the Partner that represents the Entity, or a Merged Partner. |
+| `expenseDate` | date (`YYYY-MM-DD`) | Yes | When the expense was paid. |
+| `currency` | string | Yes | ISO currency code of what the Entity pays back. An unknown code receives `400` with `REIMBURSEMENT_CURRENCY_UNKNOWN_ERROR`. |
+| `amount` | integer | Yes | Positive, in minor units of `currency`. |
+| `receiptKind` | `receipt` \| `invoice` | Yes | The proof the person holds. |
+| `receiptCurrency`, `receiptAmount` | string, integer | No | What the receipt states, when it differs. Send both or neither. `receiptAmount` is positive, in minor units of `receiptCurrency`. |
+| `memo` | string or null | No | What the expense was. |
+| `metadata` | array | No | Additional Information lines, `{ "label": string, "value": string }`. Up to 50 lines. |
+| `categoryId` | uuid or null | No | A [Reimbursement Category](#reimbursement-categories) of the Entity. An unknown one receives `404` with `REIMBURSEMENT_CATEGORY_NOT_FOUND_ERROR`. |
+| `expenseAccountId` | uuid or null | No | The expense account: an account of the Entity of type `cost_of_goods_sold`, `operating_expense`, or `other_expense`. It overrides the category's account. Another type receives `400` with `REIMBURSEMENT_EXPENSE_ACCOUNT_INELIGIBLE_ERROR`. |
+| `merchantName` | string or null | No | Where the money was spent. |
+| `merchantTaxId` | string or null | No | The merchant's tax ID, such as `76086428-5`. |
+| `documentNumber` | string or null | No | The receipt's document number. |
+| `approved` | boolean | No | Default `false`. Send `true` only when the expense is already approved, for example by the tool you import it from. The Reimbursement starts as `needs_review`, links its Target Invoice, and books itself when no flag stands. |
+
+`memo`, `merchantName`, `merchantTaxId`, and `documentNumber` are trimmed, and must be 1 to 500 characters when you send them.
+
+For an `invoice`, send `merchantTaxId` and `documentNumber`, so the supplier's Invoice [links itself](#linking-the-suppliers-invoice). You can't set `targetInvoiceId` on create.
+
+In the app, **Nueva rendición** asks for the person, the date, the amount and currency, the proof, the merchant, and a category or an expense account. Attach the receipt from the side panel once it's created.
+
+**Response** (`201`): the Reimbursement object.
+
+```bash
+curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursements" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "id": "3f6c2a1e-7b4d-4c8e-9a1f-2d3e4f5a6b7c",
+    "partnerId": "8a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+    "expenseDate": "2026-11-20",
+    "currency": "CLP",
+    "amount": 18500,
+    "receiptKind": "receipt",
+    "memo": "Almuerzo con cliente",
+    "merchantName": "Restaurante El Parrón",
+    "categoryId": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f"
+  }'
+```
+
+## GET `/reimbursements`
+
+`GET /api/entities/:entityId/reimbursements`
+
+List the Entity's Reimbursements, newest expense first. Reimbursements with the same `expenseDate` come in a stable order.
+
+**Query parameters**
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `statuses` | string | No | Comma-separated statuses to keep, such as `needs_review` or `rejected,excluded`. Omit for every status. |
+| `partnerId` | uuid | No | Keep only the Reimbursements of this person. |
+| `limit` | integer | No | Page size, 1 to 100. Default `50`. |
+| `cursor` | string | No | The `nextCursor` of the previous page. An invalid cursor receives `400`. |
+
+**Response**
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `reimbursements` | array | Reimbursement objects. |
+| `nextCursor` | string or null | Pass it as `cursor` for the next page. `null` on the last page. |
+
+```bash
+curl "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursements?statuses=needs_review" \
+  -H "x-api-key: $SINTROPIX_API_KEY"
+```
+
+## GET `/reimbursements/:reimbursementId`
+
+`GET /api/entities/:entityId/reimbursements/:reimbursementId`
+
+Read one Reimbursement.
+
+**Response:** the Reimbursement object. An unknown id receives `404` with `REIMBURSEMENT_NOT_FOUND_ERROR`.
+
+## PATCH `/reimbursements/:reimbursementId`
+
+`PATCH /api/entities/:entityId/reimbursements/:reimbursementId`
+
+Edit a Reimbursement. Send at least one field. A field you omit keeps its value, and `null` clears a nullable one. What you can change depends on the status:
+
+- **`pending_approval`:** every field of [create](#post-/reimbursements) except `id` and `approved`, plus `targetInvoiceId`.
+- **`needs_review`:** only what decides the booking: `receiptKind`, `categoryId`, `expenseAccountId`, and `targetInvoiceId`.
+- **Any other status:** nothing. The edit is refused with `409` and `REIMBURSEMENT_STATUS_INELIGIBLE_ERROR`.
+
+**Body:** the fields of create, with the same rules, plus:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `targetInvoiceId` | uuid or null | The supplier's Invoice an `invoice` settles: a payable Invoice of kind `invoice` of the Entity. Anything else receives `400` with `REIMBURSEMENT_TARGET_INVOICE_INELIGIBLE_ERROR`. `null` clears it. |
+
+`receiptCurrency` and `receiptAmount` go together: send both, or neither.
+
+An edit that leaves an `invoice` with no Target Invoice tries to [link one](#linking-the-suppliers-invoice). An edit never books: book with [`POST /reimbursements/:reimbursementId/book`](#post-/reimbursements/reimbursementid/book).
+
+In the app, edit each field inline in the side panel. A banner says what the status lets you change.
+
+**Response** (`200`): the Reimbursement object.
+
+```bash
+curl -X PATCH "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursements/$REIMBURSEMENT_ID" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "Content-Type: application/json" \
+  -d '{ "expenseAccountId": "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b" }'
+```
+
+## DELETE `/reimbursements/:reimbursementId`
+
+`DELETE /api/entities/:entityId/reimbursements/:reimbursementId`
+
+Delete a `pending_approval` Reimbursement, for example one submitted by mistake or twice. It books nothing, so deleting it removes nothing from the books. The call has no body.
+
+- Any other status is refused with `409` and `REIMBURSEMENT_STATUS_INELIGIBLE_ERROR`, with `params.status`. To keep an approved Reimbursement out of the books, [exclude](#post-/reimbursements/reimbursementid/exclude) it.
+- An unknown id receives `404` with `REIMBURSEMENT_NOT_FOUND_ERROR`.
+- The deleted Reimbursement's `number` is never given to another one of the Entity.
+
+In the app, click the trash button on its row in **Rendiciones → Por aprobar**, beside **Aprobar** and **Rechazar**, and confirm in **Eliminar rendición**.
+
+**Response** (`200`): the deleted Reimbursement object, as it stood before the delete.
+
+```bash
+curl -X DELETE "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursements/$REIMBURSEMENT_ID" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "x-audit-reason: Remove a reimbursement submitted twice"
+```
+
+## POST `/reimbursements/:reimbursementId/approve`
+
+`POST /api/entities/:entityId/reimbursements/:reimbursementId/approve`
+
+Approve a `pending_approval` Reimbursement. It becomes `needs_review`, links its [Target Invoice](#linking-the-suppliers-invoice) when it's an `invoice`, and books itself in the same request when no flag stands. Otherwise it waits in review with its flags. Only the Approver, or a Superadmin from a signed-in session, can call it. See [Access](#access). The call has no body.
+
+In the app, click **Aprobar** on its row in **Por aprobar**, or in its side panel.
+
+**Response** (`200`): the Reimbursement object, now `booked` or `needs_review`.
+
+```bash
+curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursements/$REIMBURSEMENT_ID/approve" \
+  -H "x-api-key: $SINTROPIX_APPROVER_API_KEY" \
+  -H "x-audit-actor: my-agent"
+```
+
+## POST `/reimbursements/:reimbursementId/reject`
+
+`POST /api/entities/:entityId/reimbursements/:reimbursementId/reject`
+
+Reject a `pending_approval` Reimbursement. The rejection is final: to try again, create a new one. Only the Approver, or a Superadmin from a signed-in session, can call it. See [Access](#access).
+
+**Body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `reason` | string | Yes | Why it's rejected. 1 to 500 characters after trimming. |
+
+**Response** (`200`): the Reimbursement object, now `rejected`.
+
+```bash
+curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursements/$REIMBURSEMENT_ID/reject" \
+  -H "x-api-key: $SINTROPIX_APPROVER_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "Content-Type: application/json" \
+  -d '{ "reason": "El gasto no corresponde a la empresa." }'
+```
+
+## POST `/reimbursements/:reimbursementId/book`
+
+`POST /api/entities/:entityId/reimbursements/:reimbursementId/book`
+
+Book a `needs_review` Reimbursement, as [What booking posts](#what-booking-posts) describes. Fix what its flags name first.
+
+**Body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `acceptsInvoiceCategory` | boolean | No | Default `false`. Send `true` to book an `invoice` over `category_mismatch`: you accept the accounts the Target Invoice is booked to. It lifts no other flag. |
+
+- While a flag stands, the call is refused with `409` and `REIMBURSEMENT_NOT_READY_ERROR`. `params.reviewFlags` lists the flags. Nothing is written.
+- With no [Rendición por pagar account](#before-you-create-reimbursements), it's refused with `409` and `REIMBURSEMENT_SETTING_NOT_SET_ERROR`.
+- A refusal from the ledger, such as `DIMENSION_VALUE_REQUIRED_ERROR`, is returned as the ledger answers it.
+
+In the app, click **Contabilizar** in the side panel. When only `category_mismatch` stands, the dialog offers **Contabilizar con la cuenta de la factura**.
+
+**Response** (`200`): the Reimbursement object, now `booked`.
+
+```bash
+curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursements/$REIMBURSEMENT_ID/book" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "Content-Type: application/json" \
+  -d '{ "acceptsInvoiceCategory": true }'
+```
+
+## POST `/reimbursements/:reimbursementId/exclude`
+
+`POST /api/entities/:entityId/reimbursements/:reimbursementId/exclude`
+
+Keep a `needs_review` Reimbursement out of the books, for example a duplicate, or one whose period is closed. It becomes `excluded`, and it isn't a payable to plan.
+
+**Body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `reason` | string | Yes | Why it's excluded. 1 to 1000 characters after trimming. |
+
+In the app, click **Excluir** in the side panel.
+
+**Response** (`200`): the Reimbursement object, now `excluded`.
+
+## POST `/reimbursements/:reimbursementId/include`
+
+`POST /api/entities/:entityId/reimbursements/:reimbursementId/include`
+
+Return an `excluded` Reimbursement to review. It becomes `needs_review` again, without its exclusion. It doesn't book by itself: book it when no flag stands. The call has no body.
+
+In the app, click **Volver a revisar** in the side panel.
+
+**Response** (`200`): the Reimbursement object, now `needs_review`.
+
+## Files of a Reimbursement
+
+Attach the receipt and any other proof to the Reimbursement with the [Attachments API](/api-reference/attachments), host `reimbursements`: `/api/entities/:entityId/reimbursements/:reimbursementId/attachments`. `attachmentCount` on the Reimbursement counts them.
+
+## Reimbursement Categories
+
+A **Reimbursement Category** names what an expense was spent on, such as "Alimentación", "Movilización", or "Hospedaje". Each Entity keeps its own list. A category can carry an expense account, so the submitter picks what the expense was, not where it books.
+
+- A category's name is unique within its Entity. Sintropix trims surrounding spaces, so `" Taxi "` and `"Taxi"` are one name.
+- A category can start with no account. A `receipt` of a category with no account, and with no account of its own, waits in review with `missing_account`. An [expense Feed](/api-reference/source-feeds#reimbursement-categories-from-xpendit) can fill the account from the category's code in Xpendit.
+- You can rename a category and change its account, but not clear the account. It must be an expense account of the Entity: of type `cost_of_goods_sold`, `operating_expense`, or `other_expense`.
+- A Reimbursement with no account of its own books to its category's account at the moment it books. So a new account on the category applies to the Reimbursements that haven't booked yet.
+- You can delete a category while no Reimbursement names it. Once one does, whatever its status, the category stays: rename it instead.
+
+In the app, open **Configuración → Rendiciones**. The **Categorías** card lists the Entity's categories. Add one with **Agregar categoría**, rename it in place, and pick its **Cuenta**. To remove a category, click the trash icon on its row and confirm.
+
+### The Reimbursement Category object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | uuid | Category id. You choose it on create. |
+| `entityId` | uuid | Owning Entity. |
+| `name` | string | The category's name. |
+| `expenseAccountId` | uuid or null | The expense account of its Reimbursements. `null` until you assign one. |
+| `expenseAccountCode`, `expenseAccountName` | string or null | The code and name of that account. |
+| `sourceFeedId`, `providerCategoryId` | uuid or null, string or null | The [expense Feed](/api-reference/source-feeds#reimbursement-categories-from-xpendit) that brought the category and the category's id in the expense tool. A Feed also sets them on a category of yours with the same name. `null` for every other category. |
+| `createdAt`, `updatedAt` | ISO datetime | Row timestamps. |
+
+### GET `/reimbursement-categories`
+
+`GET /api/entities/:entityId/reimbursement-categories`
+
+List the Entity's categories, in name order.
+
+**Response:** an array of Reimbursement Category objects.
+
+```bash
+curl "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursement-categories" \
+  -H "x-api-key: $SINTROPIX_API_KEY"
+```
+
+### POST `/reimbursement-categories`
+
+`POST /api/entities/:entityId/reimbursement-categories`
+
+Create a category.
+
+**Body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | uuid | Yes | Id of the new category. You choose it, so a retried request can't create it twice. A second request with the same `id` receives `409` with `REIMBURSEMENT_CATEGORY_ALREADY_EXISTS_ERROR`. |
+| `name` | string | Yes | Non-blank after trimming. A name another category of the Entity uses receives `409` with `REIMBURSEMENT_CATEGORY_NAME_TAKEN_ERROR`. |
+| `expenseAccountId` | uuid or null | No | The expense account of its Reimbursements. Omit it to assign one later. |
+
+**Response** (`201`): the Reimbursement Category object.
+
+```bash
+curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursement-categories" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "id": "4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f",
+    "name": "Alimentación",
+    "expenseAccountId": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"
+  }'
+```
+
+### PATCH `/reimbursement-categories/:reimbursementCategoryId`
+
+`PATCH /api/entities/:entityId/reimbursement-categories/:reimbursementCategoryId`
+
+Rename a category, or assign its expense account. Send at least one field. A field you omit keeps its value.
+
+**Body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | string | No | The new name. Same rules as on create. |
+| `expenseAccountId` | uuid | No | The expense account to assign. It can't be `null`: a category never goes back to no account. |
+
+**Response** (`200`): the Reimbursement Category object. An unknown id receives `404` with `REIMBURSEMENT_CATEGORY_NOT_FOUND_ERROR`.
+
+### DELETE `/reimbursement-categories/:reimbursementCategoryId`
+
+`DELETE /api/entities/:entityId/reimbursement-categories/:reimbursementCategoryId`
+
+Delete a category that no Reimbursement names. The call has no body.
+
+- A category that any Reimbursement names, whatever its status, is refused with `409` and `REIMBURSEMENT_CATEGORY_IN_USE_ERROR`. Rename it instead.
+- An unknown id receives `404` with `REIMBURSEMENT_CATEGORY_NOT_FOUND_ERROR`.
+
+<Note>
+  A category that an [expense Feed](/api-reference/source-feeds#reimbursement-categories-from-xpendit) brought comes back the next time the Feed reads an expense of that category, with no account unless its code in Xpendit names an expense account of the Entity.
+</Note>
+
+**Response** (`200`): the deleted Reimbursement Category object.
+
+## GET `/reimbursement-setting`
+
+`GET /api/entities/:entityId/reimbursement-setting`
+
+Read the Entity's Rendiciones setting.
+
+**Response**
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `setting` | object or null | The setting, or `null` when the Entity has none yet. |
+| `setting.entityId` | uuid | The Entity. |
+| `setting.payableAccountId` | uuid | The **Rendición por pagar** account that booking credits. |
+| `setting.createdAt`, `setting.updatedAt` | ISO datetime | Row timestamps. |
+
+## PUT `/reimbursement-setting`
+
+`PUT /api/entities/:entityId/reimbursement-setting`
+
+Create or replace the Entity's setting. A change applies to what books after it. Reimbursements already booked keep their booking.
+
+**Body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `payableAccountId` | uuid | Yes | An account of the Entity with the sub-type `reimbursement_payable`. Otherwise `400` with `REIMBURSEMENT_SETTING_ACCOUNT_INELIGIBLE_ERROR`. |
+
+**Response:** the same shape as `GET /reimbursement-setting`.
+
+```bash
+curl -X PUT "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursement-setting" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "Content-Type: application/json" \
+  -d '{ "payableAccountId": "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f" }'
+```
+
+## GET `/organizations/:organizationId/reimbursement-approver`
+
+Read the Organization's Approver, and the members offered as one.
+
+**Response**
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `approver` | object or null | The Approver, or `null` when the Organization has none. |
+| `candidates` | array | The members with the `client` Role, the only members who can be the Approver. |
+
+`approver` and each element of `candidates` carry `userId` (uuid), `name` (string), and `email` (string).
+
+```bash
+curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/reimbursement-approver" \
+  -H "x-api-key: $SINTROPIX_API_KEY"
+```
+
+## PUT `/organizations/:organizationId/reimbursement-approver`
+
+Set or change the Organization's Approver. The new Approver decides every Reimbursement that still waits, in every Entity of the Organization.
+
+**Body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `userId` | uuid | Yes | A member of the Organization with the `client` Role. A `staff` or `viewer` member, or a User outside the Organization, receives `400` with `REIMBURSEMENT_APPROVER_INELIGIBLE_ERROR`. |
+
+**Response:** the same shape as `GET /organizations/:organizationId/reimbursement-approver`.
+
+```bash
+curl -X PUT "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/reimbursement-approver" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "Content-Type: application/json" \
+  -d '{ "userId": "0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b" }'
+```
+
+## Status codes
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Success on `GET`, `PUT`, `PATCH`, `DELETE`, and every action route. |
+| `201` | Reimbursement or Reimbursement Category created. |
+| `400` | Validation error (including a receipt currency without its amount), an invalid cursor, an unknown currency, an ineligible expense account, Target Invoice, setting account, or Approver, or missing `x-audit-actor` on a key-authenticated mutation. |
+| `403` | Your Role can't write (`PERMISSION_DENIED_ERROR`), or you aren't the Approver or a Superadmin's session (`REIMBURSEMENT_NOT_APPROVER_ERROR`). |
+| `404` | Entity, Organization, Reimbursement, Reimbursement Category, or Partner not found. |
+| `409` | The `id` already exists, a category name is taken, the category to delete is in use, the act doesn't fit the status, a flag keeps it from booking, the Organization has no Approver and the caller isn't a Superadmin's session, the Entity has no setting, or the Partner was merged. |
+| `422` | The Partner represents the Entity (`PARTNER_REPRESENTS_ENTITY_ERROR`). |
+
+## Domain error codes
+
+| Code | Status | When |
+| --- | --- | --- |
+| `REIMBURSEMENT_NOT_FOUND_ERROR` | `404` | No Reimbursement of the Entity has this id. `params.reimbursementId`. |
+| `REIMBURSEMENT_ALREADY_EXISTS_ERROR` | `409` | A Reimbursement with this `id` already exists. When you retry a request, treat it as created. `params.reimbursementId`. |
+| `REIMBURSEMENT_STATUS_INELIGIBLE_ERROR` | `409` | The act doesn't fit the Reimbursement's status. `params.reimbursementId` and `params.status`. |
+| `REIMBURSEMENT_CURRENCY_UNKNOWN_ERROR` | `400` | `currency` or `receiptCurrency` isn't a currency Sintropix knows. `params.currency`. |
+| `REIMBURSEMENT_EXPENSE_ACCOUNT_INELIGIBLE_ERROR` | `400` | The expense account of a Reimbursement or a category isn't an expense account of the Entity. `params.ledgerAccountId`. |
+| `REIMBURSEMENT_TARGET_INVOICE_INELIGIBLE_ERROR` | `400` | The Target Invoice isn't a payable Invoice of kind `invoice` of the Entity. `params.invoiceId`. |
+| `REIMBURSEMENT_NOT_READY_ERROR` | `409` | A review flag keeps the Reimbursement from booking. `params.reimbursementId` and `params.reviewFlags`. |
+| `REIMBURSEMENT_APPROVER_NOT_SET_ERROR` | `409` | The Organization has no Approver, and the caller isn't a Superadmin's session. Set one first. `params.organizationId`. |
+| `REIMBURSEMENT_NOT_APPROVER_ERROR` | `403` | You aren't the Approver, and the request isn't a Superadmin's signed-in session. `params.approverUserId` names who is. |
+| `REIMBURSEMENT_APPROVER_INELIGIBLE_ERROR` | `400` | The User isn't a `client` member of the Organization. `params.userId`. |
+| `REIMBURSEMENT_SETTING_NOT_SET_ERROR` | `409` | The Entity has no Rendición por pagar account, so nothing books. `params.entityId`. |
+| `REIMBURSEMENT_SETTING_ACCOUNT_INELIGIBLE_ERROR` | `400` | The account isn't an account of the Entity with the sub-type `reimbursement_payable`. `params.ledgerAccountId`. |
+| `REIMBURSEMENT_CATEGORY_NOT_FOUND_ERROR` | `404` | No category of the Entity has this id. `params.reimbursementCategoryId`. |
+| `REIMBURSEMENT_CATEGORY_ALREADY_EXISTS_ERROR` | `409` | A category with this `id` already exists. When you retry a request, treat it as created. `params.reimbursementCategoryId`. |
+| `REIMBURSEMENT_CATEGORY_NAME_TAKEN_ERROR` | `409` | Another category of the Entity has this name. `params.name`. |
+| `REIMBURSEMENT_CATEGORY_IN_USE_ERROR` | `409` | A Reimbursement names the category, so it can't be deleted. Rename it instead. `params.reimbursementCategoryId`. |
+| `PARTNER_NOT_FOUND_ERROR` | `404` | The `partnerId` names no Partner. `params.partnerId`. |
+| `PARTNER_MERGED_ERROR` | `409` | The Partner was merged into another one. Use `params.mergedIntoPartnerId`. |
+| `PARTNER_REPRESENTS_ENTITY_ERROR` | `422` | The Partner represents the Entity itself. `params.partnerId` and `params.entityId`. |
+
+A [Merge of Partners](/api-reference/partners#merge-partners) moves the merged Partner's Reimbursements to the kept one.
