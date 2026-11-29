@@ -62,7 +62,7 @@
                 "group": "Documents",
                 "pages": [
                   "api-reference/invoices",
-                  "api-reference/expense-claims",
+                  "api-reference/reimbursements",
                   "api-reference/follow-ups",
                   "api-reference/partners",
                   "api-reference/attachments",
@@ -167,7 +167,7 @@
                 "group": "Documentos",
                 "pages": [
                   "api-reference/invoices",
-                  "api-reference/expense-claims",
+                  "api-reference/reimbursements",
                   "api-reference/follow-ups",
                   "api-reference/partners",
                   "api-reference/attachments",
@@ -267,6 +267,10 @@
     "eyebrows": "section"
   },
   "redirects": [
+    {
+      "source": "/api-reference/expense-claims",
+      "destination": "/api-reference/reimbursements"
+    },
     {
       "source": "/api-reference/books",
       "destination": "/api-reference/bases"
