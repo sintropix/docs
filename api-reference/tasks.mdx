@@ -129,7 +129,7 @@ Each kind adds its own fields:
 
 | `kind` | Fields |
 | --- | --- |
-| `invoice` | `direction`, `documentKind`, `documentNumber`, `partnerName` |
+| `invoice` | `direction`, `documentName` (the Invoice's [document name](/api-reference/invoices#document-names), such as `FE-10452`, which the link chip shows), `partnerName` |
 | `bank_movement` | `bankAccountId`, `movementDate`, `amount`, `side`, `bankAccountCurrency` |
 | `ledger_entry` | `entryDate`, `memo` |
 
@@ -158,8 +158,7 @@ Each kind adds its own fields:
       "kind": "invoice",
       "id": "0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b",
       "direction": "payable",
-      "documentKind": "invoice",
-      "documentNumber": "10452",
+      "documentName": "FE-10452",
       "partnerName": "Proveedora Andina SpA",
       "entityId": "3f2c9a1e-7b4d-4c8e-9f0a-2b6d8e1c4a57",
       "entityName": "Andes Chile SpA"

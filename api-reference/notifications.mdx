@@ -204,7 +204,7 @@ The `message` object carries:
     "recordPartnerName": null,
     "recordInvoiceDirection": null,
     "recordInvoiceDocumentKind": null,
-    "recordInvoiceDocumentNumber": null,
+    "recordInvoiceDocumentName": null,
     "recordBankAccountId": null,
     "recordBankAccountName": null,
     "recordMovementSide": null,
@@ -231,7 +231,7 @@ The `thread` object describes the [record](#talk-about-a-record-in-its-erp-threa
 | `recordPartnerName` | string or null | The name of the Invoice's or the Bank Movement's Partner. |
 | `recordInvoiceDirection` | string or null | On an Invoice, `receivable` or `payable`. |
 | `recordInvoiceDocumentKind` | string or null | On an Invoice, its `documentKind`. |
-| `recordInvoiceDocumentNumber` | string or null | On an Invoice, its document number. |
+| `recordInvoiceDocumentName` | string or null | On an Invoice, its [document name](/api-reference/invoices#document-names), such as `FE-3671911`. The **Chat** record card and the thread titles in **Bandeja** name the Invoice this way. |
 | `recordBankAccountId` | UUID or null | On a Bank Movement, its Bank Account. |
 | `recordBankAccountName` | string or null | On a Bank Movement, its Bank Account's name. |
 | `recordMovementSide` | string or null | On a Bank Movement, its `side`. |
@@ -253,7 +253,7 @@ A reply about an Invoice carries:
   "recordPartnerName": "Rebels Golf",
   "recordInvoiceDirection": "payable",
   "recordInvoiceDocumentKind": "invoice",
-  "recordInvoiceDocumentNumber": "4246",
+  "recordInvoiceDocumentName": "4246",
   "recordBankAccountId": null,
   "recordBankAccountName": null,
   "recordMovementSide": null,

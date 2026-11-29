@@ -285,12 +285,12 @@ List the open Ledger Entry Lines and the unbooked Invoices that could settle thi
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `q` | string | No | Search text. Matches the document number, the entry memo, the account code and name, the Partner's name, legal name, and tax ID, and the amount. Names, memos, and account names match ignoring accents. The search runs before the cut, so it reaches candidates past the first 200. |
+| `q` | string | No | Search text. Matches the Invoice's [document name](/api-reference/invoices#document-names) and document number, so `FE-3671911` and `3671911` both find it, the entry memo, the account code and name, the Partner's name, legal name, and tax ID, and the amount. Names, memos, and account names match ignoring accents. The search runs before the cut, so it reaches candidates past the first 200. |
 
 **Response:** `{ candidates: [...], highConfidenceCandidateId }`. `highConfidenceCandidateId` names the recommended candidate (its `line.id`, or its `invoice.id` for an unbooked Invoice), or is `null` when no single candidate stands out. Each candidate has a `kind`:
 
 - `line`: an open Ledger Entry Line on the side that settles the Movement.
-- `unbookedInvoice`: an Invoice of kind `invoice` that isn't booked yet, so it has no line to settle. Book the Invoice first; it then appears as a `line` candidate. A credit note or a [`tax_only`](/api-reference/invoices#tax-only-documents) document is never an `unbookedInvoice` candidate. It carries `kind`, `invoice` (`{ id, documentNumber, issueDate, total, currency, direction, documentKind, isExpenseRendition }`), `partner`, and `evidence`.
+- `unbookedInvoice`: an Invoice of kind `invoice` that isn't booked yet, so it has no line to settle. Book the Invoice first; it then appears as a `line` candidate. A credit note or a [`tax_only`](/api-reference/invoices#tax-only-documents) document is never an `unbookedInvoice` candidate. It carries `kind`, `invoice` (`{ id, documentName, issueDate, total, currency, direction, documentKind, isExpenseRendition }`, where `documentName` is the Invoice's [document name](/api-reference/invoices#document-names)), `partner`, and `evidence`.
 
 Every candidate carries `evidence`: `partnerEvidence` (`{ assigned, name, taxId }`, booleans that say whether the Partner is the Movement's Partner, or its name or tax ID appears in the description), `amountRelation` (`exact` \| `underpays` \| `overpays`, where `underpays` means the Movement is smaller; `null` on a foreign-currency Bank Account), and `dateDistanceDays` (integer).
 
@@ -303,7 +303,7 @@ A `line` candidate has these fields:
 | `entry` | object | `{ id, entryDate, memo }` of the entry the line belongs to. |
 | `account` | object | `{ id, code, name }` of the Ledger Account the line sits on. |
 | `partner` | object \| null | `{ id, name, legalName, taxId }` when the line names a Partner. |
-| `invoice` | object \| null | `{ id, documentNumber, issueDate, isExpenseRendition }` when the line is an Invoice's control line. `isExpenseRendition` is `true` for an [Expense Rendition](/api-reference/expense-claims), which the app names **Rendición** instead of **Factura**. |
+| `invoice` | object \| null | `{ id, documentName, issueDate, isExpenseRendition }` when the line is an Invoice's control line. `documentName` is the Invoice's [document name](/api-reference/invoices#document-names), such as `FE-3671911`. `isExpenseRendition` is `true` for an [Expense Rendition](/api-reference/expense-claims), which the app names **Rendición** instead of **Factura**. |
 | `evidence` | object | See above. |
 
 Pass the candidate's `line.id` as `lineId` to `POST /movements/:movementId/match`.
@@ -557,7 +557,7 @@ When Erwin has a [Follow-up](/api-reference/follow-ups) on the Movement, his car
 
 ### Choose invoices
 
-Click **Elegir facturas** to pick the document yourself. A dialog lists the open documents in rows with **Folio**, **Contacto**, **Fecha**, **Pendiente**, and **Aplicar**. Search by document, Partner, memo, account, or amount.
+Click **Elegir facturas** to pick the document yourself. A dialog lists the open documents in rows with **Folio**, **Contacto**, **Fecha**, **Pendiente**, and **Aplicar**. Each document reads by its [document name](/api-reference/invoices#document-names), such as `FE-3671911`, and an Expense Rendition reads **Rendición** and its name. The **Sugerencia** card and the **Sin contabilizar** rows name documents the same way. Search by document name or number, Partner, memo, account, or amount.
 
 1. Select the document the Movement pays.
 2. Check the amount in **Aplicar**. You can lower it to pay part of the document. A partial payment reads **Parcial · queda** and what the document still owes.
