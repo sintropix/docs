@@ -93,6 +93,7 @@ The batch's table shows, for each order that pays an invoice:
 
 | Column | What it shows |
 | --- | --- |
+| **Documento** | The invoice's [document name](/api-reference/invoices#document-names) (`documentName`), such as `FE-3671911`, and its due date. Click the name to open the invoice, or hover over it and click **Copiar documento** to copy it. |
 | **Monto total** | The invoice's `total`. |
 | **Saldo pendiente** | What the invoice still owes (`owedAmount`): its total while unbooked, the Open Amount of its Control Line once booked, and 0 when it's excluded from the books. |
 | **Pago** | What this batch pays (`amount`). On a Draft, hover over it to copy or edit it. On a Ready batch, a lock shows instead. |
@@ -141,7 +142,7 @@ Each element of `paymentOrders`:
 | `amount` | integer | Amount to pay, greater than zero. |
 | `memo` | string \| null | Glosa: the message that travels with the transfer. |
 | `payee` | object | `{ name, country, taxId, website, bankDetails, bankAccountName }` of the payee. For an order to a Partner, these are the Partner's, `bankDetails` is its [Bank Details](/api-reference/partners#bank-details), or `null` when it has none, and `bankAccountName` is `null`. For a transfer order, the payee is the Entity: `name`, `country`, and `taxId` are the Entity's, `bankAccountName` is the destination account's name, and `bankDetails` holds the account's `bankCode`, `accountKind`, and `accountNumber`, or is `null` until the account has all three. |
-| `invoice` | object \| null | `{ documentNumber, issueDate, dueDate, total, owedAmount, amountToPlan, dteTypeCode, dteFolio, dteTypeLabel }` of the Invoice. `owedAmount` is what it still owes: its `total` while unbooked, the Open Amount of its Control Line once booked, and `0` when it's [excluded from the books](/api-reference/invoices#exclude-an-invoice-from-the-books). `amountToPlan` is its current [Amount to Plan](#amount-to-plan). `dteTypeCode` and `dteTypeLabel` name the SII type of the DTE behind it, or `null` when no DTE backs it. `dteFolio` is that DTE's SII folio, an integer, or `null` when no DTE backs the Invoice. It can differ from `documentNumber`, which is the number recorded on the Invoice. `null` when `invoiceId` is null. |
+| `invoice` | object \| null | `{ documentNumber, documentName, issueDate, dueDate, total, owedAmount, amountToPlan, dteTypeCode, dteFolio, dteTypeLabel }` of the Invoice. `documentName` is its [document name](/api-reference/invoices#document-names), such as `FE-3671911`. `owedAmount` is what it still owes: its `total` while unbooked, the Open Amount of its Control Line once booked, and `0` when it's [excluded from the books](/api-reference/invoices#exclude-an-invoice-from-the-books). `amountToPlan` is its current [Amount to Plan](#amount-to-plan). `dteTypeCode` and `dteTypeLabel` name the SII type of the DTE behind it, or `null` when no DTE backs it. `dteFolio` is that DTE's SII folio, an integer, or `null` when no DTE backs the Invoice. It can differ from `documentNumber`, which is the number recorded on the Invoice. `null` when `invoiceId` is null. |
 | `createdAt`, `updatedAt` | ISO 8601 timestamp | Row timestamps. |
 
 ## GET `/payment-batches`

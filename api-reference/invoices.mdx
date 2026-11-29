@@ -103,7 +103,7 @@ Documents with no DTE behind them are named differently:
 | An [Expense Rendition](#expense-renditions) | `documentNumber` alone, even when a DTE backs it | `RG-81940386` |
 | An Invoice of an Entity whose country has no SII document types | `documentNumber` alone | `INV-2041` |
 
-`documentName` is read-only and derived on every read: change the DTE or `documentNumber` and it follows. In the app, **Compras** and **Ventas** show it in the **Documento** column, and hovering it shows the full type name. [`GET /invoices/pages`](#get-/invoices/pages) searches it and sorts by it.
+`documentName` is read-only and derived on every read: change the DTE or `documentNumber` and it follows. In the app, **Compras** and **Ventas** show it in the **Documento** column, and hovering it shows the full type name. The rest of the app names a document the same way: the reconciliation candidates in **Bancos**, the link chips in **Tareas**, the record card in **Chat** and the thread titles in **Bandeja**, the customer's invoices in **Gestión de clientes**, the orders of a **Nómina**, and the confirmation when you delete a document. [`GET /invoices/pages`](#get-/invoices/pages) searches it and sorts by it.
 
 ## Expected settlement date
 

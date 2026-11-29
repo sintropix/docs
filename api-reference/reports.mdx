@@ -1284,9 +1284,7 @@ Each item in `invoices`:
 | `id` | UUID | Invoice id |
 | `issueDate` | ISO date | Issue date |
 | `dueDate` | ISO date or null | Due date |
-| `documentKind` | string | `invoice`, `credit_note`, or `tax_only` |
-| `documentNumber` | string | The number printed on the document |
-| `dteTypeCode` | string or null | SII document type code, when the Invoice has a DTE |
+| `documentName` | string | The Invoice's [document name](/api-reference/invoices#document-names), such as `FE-3671911` or `NCE-763`. The customer's invoices in **Gestión de clientes** show it, and its copy button copies it. |
 | `currency` | string | Currency of the document |
 | `amount` | integer | Document total in its own `currency`, negative for a credit note and `0` for a [`tax_only`](/api-reference/invoices#tax-only-documents) document |
 | `openAmount` | integer or null | Amount still open, in the functional currency. `null` while the document is not booked, and on a `tax_only` document. |
