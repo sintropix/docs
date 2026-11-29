@@ -93,6 +93,7 @@ curl "https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/entries?ids=$ENTR
 Get the full detail of a single Ledger Entry, including lines, related invoices, related bank movements, and allocations.
 
 - **Path params:** `entityId` (UUID), `entryId` (UUID)
+- **Query params:** `basisId` (UUID, optional). Required to open a [Translation Entry](#translation-entries) on an Entity with Bases: pass the `basisId` of the read that returned it. A stored entry needs none.
 - **Success response:** the Ledger Entry fields (see the list endpoint above) plus:
 - **Status:** 200
 
@@ -101,6 +102,7 @@ Get the full detail of a single Ledger Entry, including lines, related invoices,
 | `basisName` | string or null | Name of the entry's [Basis](/api-reference/bases); `null` for a common entry |
 | `isComputed` | boolean | `true` on a [Computed Entry](#computed-entries), such as a Revaluation Entry, which Sintropix computes on each read and never stores. Every write that names it is refused |
 | `revaluedPosition` | object or null | Set on a [Revaluation Entry](#revaluation-entries) and its reversal: the position it revalues, as `{ units, carryingAmount, closingAmount }`. See [The revalued position](#the-revalued-position). `null` on every other entry |
+| `conversionRounding` | object or null | Set on a [Translation Entry](#translation-entries) or its reversal when its rounding isn't zero: `{ side, presentationAmount }`, the share of the reserve line that comes from rounding the translated lines, on the side that balances the entry. `null` on every other entry |
 | `reversedByEntryId` | UUID or null | The live reversal that points at this entry, if any |
 | `lines` | array | The entry's lines, each with the fields below |
 | `relatedInvoices` | array | Invoices this entry books, each with the invoice fields below |
@@ -144,6 +146,7 @@ Each item in `lines` is a **Ledger Entry Line** (the first nineteen fields, whic
 | `partnerWebsite` | string or null | Website of the partner, as a bare domain (`acme.cl`); `null` when it has none. The partner's [logo](/api-reference/partners#get-/api/organizations/organizationid/partners/partnerid/logo) is read from it |
 | `lineDimensionValues` | array | Tags on the line: `{ dimensionId, dimensionValueId, dimensionName, dimensionValueCode, dimensionValueName }` |
 | `intercompanyLinkId` | UUID or null | The [Intercompany Link](/api-reference/intercompany-links) the line belongs to; `null` for an unlinked line. See [Linked lines](#linked-lines) |
+| `presentationAmount` | integer or null | On a line of a [Translation Entry](#translation-entries), its nonnegative magnitude in the presentation currency, while `functionalAmount` is `0`. `null` on every other line |
 
 Each item in `relatedInvoices`:
 
@@ -691,13 +694,15 @@ An [Intercompany Link](/api-reference/intercompany-links) joins a line of an Ent
 
 ## Computed Entries
 
-A Computed Entry is a Ledger Entry that Sintropix computes from your stored lines and FX Rates each time you read the books. It is never stored. Today, every Computed Entry is a [Revaluation Entry](#revaluation-entries) or its reversal.
+A Computed Entry is a Ledger Entry that Sintropix computes from your stored lines and FX Rates each time you read the books. It is never stored. Every Computed Entry is a [Revaluation Entry](#revaluation-entries), a [Translation Entry](#translation-entries), or the reversal of one.
 
 A Computed Entry reads like any other entry:
 
 - `GET /ledger/entries`, the entry detail, and `GET /ledger/lines` return it. The entry detail answers `isComputed: true`.
 - Balances and reports include it: the balance sheet, the income statement, the eight-column balance, the general ledger, the journal, and the [consolidated reports](/api-reference/consolidation#revaluation-in-consolidated-reports).
 - Its amounts follow your data and the published rates, so two reads can answer different amounts. Its id stays the same.
+
+A Translation Entry exists only in a read in a presentation currency, so the books in the functional currency never include it.
 
 Open items and their open amounts, bank match candidates, and the activities of the cash flow statement read stored lines only. A Computed Entry never settles or changes an open item.
 
@@ -848,6 +853,23 @@ The banner shows one line per notice, and nothing when no notice applies. To kee
 The banner refreshes when the books change, when you tag an Exchange Difference Account, when you change whether an account is monetary, and when a Dimension or a Group Account's required Dimensions change.
 
 The group's reports show the same banner with the notices of every Entity they read, each line opening with the Entity's name, as in `Andes Chile SpA: {notice}`. These are **Consolidado**, **Balance general**, and **Estado de resultados** of the [consolidated reports](/api-reference/consolidation), read through the report's date or the end of its period, and the [cash flow statement of the Organization](/api-reference/reports#cash-flow-statement-of-the-organization), read through the last day of its last month.
+
+### Translation Entries
+
+A Translation Entry restates an Entity's asset and liability accounts at the closing rate when you read its books in a [presentation currency](/api-reference/reports#reports-in-a-presentation-currency). The difference goes to the Translation Reserve Account. Like a Revaluation Entry, it is a [Computed Entry](#computed-entries): never stored, recomputed on each read, and refused by every write. Its memo reads `Ajuste por conversión · {presentationCurrency}`, and it has a reversal, as a Revaluation Entry does.
+
+A Translation Entry appears as lines in a translated [general ledger](/api-reference/reports#the-general-ledger-in-a-presentation-currency) and its Excel download. To open it, pass the `entryId` from that read to [`GET /ledger/entries/:entryId`](#get-/api/entities/entityid/ledger/entries/entryid):
+
+- Its id names the presentation currency, so you don't pass `presentationCurrency`. On an Entity with Bases, pass the `basisId` of the read. Without it, the request answers `400` with `BASIS_REQUIRED_ERROR`.
+- Its lines carry their amount in `presentationAmount` and a `functionalAmount` of `0`, as in the general ledger.
+- Its reserve line also takes the rounding cents of every translated line, so its lines alone don't balance. `conversionRounding` names that share, `{ side, presentationAmount }`, so the lines plus the rounding balance. The rounding is part of the reserve line, not a line of its own, and no translated figure changes.
+- An id that no translated read produces answers `404`.
+
+```json
+"conversionRounding": { "side": "debit", "presentationAmount": 1 }
+```
+
+In the app, click a Translation Entry's row in a translated **Libro mayor** to open its page. It shows the **Calculado** chip, the lines in the presentation currency, and a **Redondeo de conversión** row, so the debit and credit totals are equal.
 
 ## Scheduled Entries
 

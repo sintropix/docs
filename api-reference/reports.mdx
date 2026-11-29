@@ -8,7 +8,7 @@ import AppLink from "/snippets/app-link.mdx"
 
 The Reports API surfaces financial and operational read models for a single entity, plus the home dashboard, the cash flow statement, the receivables and payables, the revenue realization, the customer status, and the cash burn and runway of a whole Organization. All endpoints are `GET` only. Pass the entity id, or the Organization id for the Organization report, as a UUID path parameter. Responses are bare JSON with no wrapper. Paginated endpoints return `{ rows, nextCursor }`.
 
-All amounts are integers in the minor unit of the currency (for example, cents). Dates are `YYYY-MM-DD` strings. The balance sheet, the income statement and its lines, and the eight-column balance accept `presentationCurrency` to translate the Entity's books into another currency. See [Reports in a presentation currency](#reports-in-a-presentation-currency).
+All amounts are integers in the minor unit of the currency (for example, cents). Dates are `YYYY-MM-DD` strings. The balance sheet, the income statement and its lines, the eight-column balance, the general ledger, and the cash flow statement and its entries accept `presentationCurrency` to translate the Entity's books into another currency. See [Reports in a presentation currency](#reports-in-a-presentation-currency).
 
 <Note>
   **Entities with Bases.** Every report on this page reads one [Basis](/api-reference/bases). When the Entity has at least one Basis, pass the `basisId` query parameter on every request; the server answers `BASIS_REQUIRED_ERROR` (`400`) without it. When the Entity has no Basis, omit `basisId`.
@@ -50,10 +50,12 @@ An Entity keeps its books in its functional currency. To read its financial stat
 - [Balance sheet](#balance-sheet)
 - [Income statement](#income-statement) and [Income statement lines](#income-statement-lines)
 - [Eight-column balance](#eight-column-balance)
+- [General ledger](#general-ledger) and [General ledger of every account](#general-ledger-of-every-account)
+- [Cash flow statement](#cash-flow-statement) and [Cash flow statement entries](#cash-flow-statement-entries)
 
 Sintropix then translates the Entity's books as IAS 21 describes, from the official rates of the Entity's [Rate Source](/api-reference/fx-rates#rate-sources). You don't send a rate. Translation is computed on every read: it posts nothing and never changes the books.
 
-The other reports, such as the journal, the general ledger, the partner ledger, and revenue realization, stay in the functional currency. The [consolidated reports](/api-reference/consolidation#scope-currency-and-rates) still take the rates you type in `presentationRates`.
+The other reports, such as the journal, the partner ledger, revenue realization, and cash burn, stay in the functional currency. So do `GET /ledger/entries`, `GET /ledger/lines`, the [Google Sheets export](/api-reference/integrations#libro-mayor) of the **Libro mayor**, and the [cash flow statement of the Organization](#cash-flow-statement-of-the-organization). The [consolidated reports](/api-reference/consolidation#scope-currency-and-rates) still take the rates you type in `presentationRates`.
 
 ### Before you translate
 
@@ -72,6 +74,22 @@ The Entity needs two things:
 - **The closing rate** is the Rate Source's rate on or before the last day of the report. When that day is later in the current month than today, the report uses today's closing rate.
 
 The translation differences are other comprehensive income. The income statement shows them by month after the result, in `otherComprehensiveIncome`. In the app they read **Otro resultado integral**, **Diferencias de conversión (se reclasificarán a resultados)**, and **Resultado integral total**.
+
+### The general ledger in a presentation currency
+
+A translated general ledger walks the same lines as the functional one, each translated at the rate of its entry date. Its opening balance, totals, running balances, and closing balance are all in the presentation currency, and each account closes on its balance in the translated balance sheet at the end of the window. So you can trace a figure of a translated statement to its lines.
+
+- Each line carries `presentationAmount`, its nonnegative magnitude in the presentation currency. `functionalAmount` keeps the stored amount.
+- The restatement at the closing rate appears as the lines of a **Translation Entry** on each account it restates, and on the Translation Reserve Account. A Translation Entry is a [Computed Entry](/api-reference/ledger-entries#computed-entries) whose memo reads `Ajuste por conversión · {presentationCurrency}`. It exists only in the presentation currency, so its lines carry a `functionalAmount` of `0` and their amount in `presentationAmount`.
+- To open a Translation Entry, pass its `entryId` to [`GET /ledger/entries/:entryId`](/api-reference/ledger-entries#get-/api/entities/entityid/ledger/entries/entryid). On an Entity with Bases, also pass the `basisId` of the read that returned it. See [Translation Entries](/api-reference/ledger-entries#translation-entries).
+
+### The cash flow statement in a presentation currency
+
+- **Each flow** is translated at the rate of its entry date.
+- **`openingCash` and `closingCash`** are the balance of the Cash Accounts at the closing rate of each cutoff: the day before `exerciseStart` and `cutoffDate`, and the same for each period.
+- **`fxEffect`** is the effect of exchange rate changes on cash, as IAS 7 describes: what remains after the flows. It holds both the revaluation of foreign cash and the translation difference.
+
+The identity `closingCash = openingCash + netChange + fxEffect + cashInTransit` holds in the presentation currency, and `closingCash` equals the Cash Accounts in the translated balance sheet. Pass the same `presentationCurrency` to the [entries behind a line](#cash-flow-statement-entries), so they add up to it.
 
 ### The `translation` object
 
@@ -116,11 +134,11 @@ curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/reports/balance-sheet
   -H "x-api-key: $SINTROPIX_API_KEY"
 ```
 
-In the app, pick the currency in **Moneda de presentación** on the **Balance general**, **Balance de ocho columnas**, or **Estado de resultados** page. A translated report states the presentation currency, the functional currency, the Rate Source, and the closing rate above the table and in its exports.
+In the app, pick the currency in **Moneda de presentación** on the **Balance general**, **Balance de ocho columnas**, **Estado de resultados**, **Libro mayor**, or **Flujo de caja** page. A translated report states the presentation currency, the functional currency, the Rate Source, and the closing rate above the table and in its exports.
 
 ## Accounting checks
 
-The [balance sheet](#balance-sheet) and the [income statement](#income-statement) check their own figures before they answer. For example, each total must equal the sum of its accounts, and assets must equal liabilities plus equity. These checks also run on a translated report.
+The [balance sheet](#balance-sheet) and the [income statement](#income-statement) check their own figures before they answer. For example, each total must equal the sum of its accounts, and assets must equal liabilities plus equity. These checks also run on a translated report. The [general ledger](#general-ledger), the [cash flow statement](#cash-flow-statement), and the detail of a [Translation Entry](/api-reference/ledger-entries#translation-entries) run their own checks too.
 
 A report that fails a check is never returned. Instead, the server answers `500` with `REPORT_INVARIANT_VIOLATION_ERROR`:
 
@@ -587,10 +605,11 @@ Every opened part keeps the date and the entry of the bank payment, so the cash 
 | `groupBy` | enum | No | `none` (default), `month`, `quarter`, or `year` |
 | `groupCards` | boolean | No | `true` (default) shows each card payment as one flow on the card account's category; `false` opens it into the [Card Charges](#card-payments) it paid. Another value returns `400` |
 | `basisId` | UUID | Conditional | Required when the Entity has at least one Basis; must be omitted otherwise |
+| `presentationCurrency` | string | No | ISO 4217 code to translate the statement into, for example `USD`. Omit it for the functional currency. See [The cash flow statement in a presentation currency](#the-cash-flow-statement-in-a-presentation-currency) |
 
 **Response**
 
-A positive amount is cash in; a negative amount is cash out. Every statement satisfies `closingCash = openingCash + netChange + fxEffect + cashInTransit`, and `closingCash` equals the balance of the Cash Accounts at its `cutoffDate`.
+A positive amount is cash in; a negative amount is cash out. Amounts are in the functional currency, or in `presentationCurrency` when you pass it. Every statement satisfies `closingCash = openingCash + netChange + fxEffect + cashInTransit`, and `closingCash` equals the balance of the Cash Accounts at its `cutoffDate`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -600,11 +619,12 @@ A positive amount is cash in; a negative amount is cash out. Every statement sat
 | `openingCash` | integer | Balance of the Cash Accounts before `exerciseStart` |
 | `closingCash` | integer | Balance of the Cash Accounts at `cutoffDate` |
 | `netChange` | integer | Net flow of every activity plus `unclassified` |
-| `fxEffect` | integer | Effect of exchange rate changes on cash: how far the balance of the Cash Accounts moved beyond their flows. It comes from the [Revaluation Entries](/api-reference/ledger-entries#revaluation-entries) of foreign cash on [Monetary Accounts](/api-reference/chart-of-accounts#monetary-accounts), and is `0` when none applies |
+| `fxEffect` | integer | Effect of exchange rate changes on cash: how far the balance of the Cash Accounts moved beyond their flows. It comes from the [Revaluation Entries](/api-reference/ledger-entries#revaluation-entries) of foreign cash on [Monetary Accounts](/api-reference/chart-of-accounts#monetary-accounts), and in a translated statement also from the translation of cash at each closing rate. It is `0` when none applies |
 | `cashInTransit` | integer | Net cash moved through `internal_transfer` accounts: cash that left one of your accounts and has not reached the other |
 | `activities` | array | Always `operating`, `investing`, and `financing`, each `{ activity, total, categories }` |
 | `unclassified` | object | `{ total, accounts }`: cash on accounts with no cash flow category, or on the Suspense Account |
 | `periods` | array | One statement per calendar period of `groupBy`, in date order; empty when `groupBy` is `none` |
+| `translation` | object or null | The basis of the translation; `null` in the functional currency. See [The `translation` object](#the-translation-object) |
 
 Each item in `categories` is `{ category, total, accounts }`. Every category of the activity is listed, in the order below, even at zero:
 
@@ -616,7 +636,7 @@ Each item in `categories` is `{ category, total, accounts }`. Every category of 
 
 Each item in an `accounts` array is `{ accountId, code, name, amount }`, in code order. An account whose flows net to zero is left out.
 
-Each item in `periods` has the same fields as the statement, without `functionalCurrency` and `periods`. The first and last periods are clipped to the requested range. Each period opens with the `closingCash` of the period before it, and the top-level fields always cover the whole range.
+Each item in `periods` has the same fields as the statement, without `functionalCurrency`, `periods`, and `translation`. The first and last periods are clipped to the requested range. Each period opens with the `closingCash` of the period before it, and the top-level fields always cover the whole range.
 
 ```bash
 curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/reports/cash-flow?exerciseStart=2026-01-01&cutoffDate=2026-09-30&groupBy=quarter" \
@@ -639,6 +659,7 @@ Returns the entries behind one line of the cash flow statement. To explain the f
 | `accountId` | UUID | No | Narrow the entries to one account of the line |
 | `groupCards` | boolean | No | `true` (default) or `false`, as on the [statement](#card-payments). Pass the value the statement used, so the entries add up to its line |
 | `basisId` | UUID | Conditional | Required when the Entity has at least one Basis; must be omitted otherwise |
+| `presentationCurrency` | string | No | ISO 4217 code to read `amount` in, as on the [statement](#the-cash-flow-statement-in-a-presentation-currency). Pass the value the statement used, so the entries add up to its line |
 
 **Response**
 
@@ -656,7 +677,7 @@ An entry that lands on several accounts of the line appears once per account. Wi
 | `accountId` | UUID | Account the amount is classified on |
 | `accountCode` | string | Account code |
 | `accountName` | string | Account name |
-| `amount` | integer | Cash flow on this account; positive is cash in |
+| `amount` | integer | Cash flow on this account; positive is cash in. In `presentationCurrency` when you pass it, translated at the rate of `entryDate` |
 | `traced` | boolean | `true` when the amount followed an Allocation to an Invoice, including the part on the Invoice's control account |
 | `invoiceId` | UUID or null | Invoice the amount was traced to; `null` when `traced` is `false` |
 | `cardChargeEntryId` | UUID or null | With `groupCards=false`, the entry of the Card Charge this part of a card payment paid; `null` on every other row |
@@ -1394,6 +1415,7 @@ The window must sit inside one [Fiscal Year](#the-fiscal-year-in-reports); one t
 | `cursor` | UUID | No | Id of the last line from the previous page |
 | `limit` | integer | No | Page size (default 50, max 100) |
 | `basisId` | UUID | Conditional | Required when the Entity has at least one Basis; must be omitted otherwise |
+| `presentationCurrency` | string | No | ISO 4217 code to translate the ledger into, for example `USD`. Omit it for the functional currency. See [The general ledger in a presentation currency](#the-general-ledger-in-a-presentation-currency) |
 
 **Sorting**
 
@@ -1412,6 +1434,9 @@ The window must sit inside one [Fiscal Year](#the-fiscal-year-in-reports); one t
 | `openingBalance` | integer | What the account carries into `from`, under the [carry rule](#the-fiscal-year-in-reports) |
 | `closingBalance` | integer | What the account carries out of `to` |
 | `lineCount` | integer | Lines inside the window, across every page |
+| `translation` | object or null | The basis of the translation; `null` in the functional currency. See [The `translation` object](#the-translation-object) |
+
+The balances are in the functional currency, or in `presentationCurrency` when you pass it.
 
 Each item in `lines`:
 
@@ -1421,7 +1446,8 @@ Each item in `lines`:
 | `entryId` | UUID | Parent entry |
 | `accountId` | UUID | Ledger Account |
 | `entityId` | UUID | Owning Entity |
-| `functionalAmount` | integer | Nonnegative magnitude |
+| `functionalAmount` | integer | Nonnegative magnitude in the functional currency; `0` on a line of a [Translation Entry](/api-reference/ledger-entries#translation-entries) |
+| `presentationAmount` | integer or null | Nonnegative magnitude in the presentation currency; `null` in a functional read |
 | `side` | enum | `debit` or `credit` |
 | `partnerId` | UUID or null | Counterparty partner |
 | `partnerName` | string or null | Name of the partner |
@@ -1461,6 +1487,7 @@ It reads the same live lines as the general ledger (`active` and `reversed` entr
 | `from` | ISO date | Yes | Window start |
 | `to` | ISO date | Yes | Window end (must be on or after `from`, in the same Fiscal Year) |
 | `basisId` | UUID | Conditional | Required when the Entity has at least one Basis; must be omitted otherwise |
+| `presentationCurrency` | string | No | ISO 4217 code to translate every account into, as on the [general ledger](#the-general-ledger-in-a-presentation-currency) |
 
 A `from` later than `to` returns `400`. A window that crosses a [Fiscal Year](#the-fiscal-year-in-reports) start returns `400` with `LEDGER_WINDOW_CROSSES_FISCAL_YEAR_ERROR`.
 
@@ -1469,6 +1496,7 @@ A `from` later than `to` returns `400`. A window that crosses a [Fiscal Year](#t
 | Field | Type | Description |
 | --- | --- | --- |
 | `accounts` | array | One item per account, sorted by code, with the fields below |
+| `translation` | object or null | The basis of the translation; `null` in the functional currency. See [The `translation` object](#the-translation-object) |
 
 An account appears when it has a line in the window or carries a nonzero balance into it. An account with no line in the window and no balance doesn't appear.
 
@@ -1494,7 +1522,8 @@ Each item in `lines`:
 | `partnerName` | string or null | Name of the partner on the line |
 | `partnerTaxId` | string or null | Tax id of the partner on the line |
 | `side` | enum | `debit` or `credit` |
-| `functionalAmount` | integer | Nonnegative magnitude |
+| `functionalAmount` | integer | Nonnegative magnitude in the functional currency; `0` on a line of a [Translation Entry](/api-reference/ledger-entries#translation-entries) |
+| `presentationAmount` | integer or null | Nonnegative magnitude in the presentation currency; `null` in a functional read |
 | `runningBalance` | integer | Balance after this line, counted from `openingBalance` and signed by the account's normal side |
 
 ```bash
@@ -1503,7 +1532,7 @@ curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/reports/genera
 ```
 
 <Tip>
-  **Download it from the app.** On the **Libro mayor** page, click **Exportar a Excel** to download this report for the window on screen as `libro-mayor-{from}-{to}.xlsx`. The sheet opens with the Entity, the window, and the currency. Each account is a block: a **Saldo inicial** row, one row per line (**Fecha**, **Asiento**, **Glosa**, **Contacto**, **RUT**, **Débito**, **Crédito**, **Saldo**), and a **Total** row with the debit total, the credit total, and the closing balance. A last **Calculado** column reads **Sí** on the lines of a [Computed Entry](/api-reference/ledger-entries#computed-entries), such as a Revaluation Entry, and is empty otherwise. The headers follow your language in the app. Every row repeats the account's **Código** and **Cuenta**, so filtering on either column keeps an account's block whole. **Asiento** holds the Ledger Entry id. Amounts are in currency units, not minor units.
+  **Download it from the app.** On the **Libro mayor** page, click **Exportar a Excel** to download this report for the window on screen as `libro-mayor-{from}-{to}.xlsx`. The sheet opens with the Entity, the window, and the currency. When the page shows a presentation currency, the download is in that currency, includes the Translation Entries, and states the basis of the translation. Each account is a block: a **Saldo inicial** row, one row per line (**Fecha**, **Asiento**, **Glosa**, **Contacto**, **RUT**, **Débito**, **Crédito**, **Saldo**), and a **Total** row with the debit total, the credit total, and the closing balance. A last **Calculado** column reads **Sí** on the lines of a [Computed Entry](/api-reference/ledger-entries#computed-entries), such as a Revaluation Entry, and is empty otherwise. The headers follow your language in the app. Every row repeats the account's **Código** and **Cuenta**, so filtering on either column keeps an account's block whole. **Asiento** holds the Ledger Entry id. Amounts are in currency units, not minor units.
 </Tip>
 
 ### Open items at a cutoff
