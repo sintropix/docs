@@ -117,6 +117,19 @@ curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/reports/balance-sheet
 
 In the app, pick the currency in **Moneda de presentación** on the **Balance general**, **Balance de ocho columnas**, or **Estado de resultados** page. A translated report states the presentation currency, the functional currency, the Rate Source, and the closing rate above the table and in its exports.
 
+## Accounting checks
+
+The [balance sheet](#balance-sheet) and the [income statement](#income-statement) check their own figures before they answer. For example, each total must equal the sum of its accounts, and assets must equal liabilities plus equity. These checks also run on a translated report.
+
+A report that fails a check is never returned. Instead, the server answers `500` with `REPORT_INVARIANT_VIOLATION_ERROR`:
+
+| Field | Description |
+| --- | --- |
+| `params.report` | The report that failed the check |
+| `params.invariant` | The check that failed, for example `accounting_equation_violated` |
+
+`params` can also carry the amounts behind the check. The error doesn't come from your request, so sending the same request again returns it again. Report it with [`POST /api/feedback`](/api-reference/feedback) and include the `requestId`. The [consolidated reports](/api-reference/consolidation#accounting-checks) run the same kind of checks.
+
 ## Entity reports
 
 Base path: `GET /api/entities/:entityId/reports`
