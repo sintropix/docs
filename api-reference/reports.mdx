@@ -535,6 +535,24 @@ Each entry's cash lands on the entry's other accounts, classified by their [cash
 - A line on an `internal_transfer` account counts as cash in transit (`cashInTransit`): cash that left one of your accounts and hasn't reached the other yet.
 - A payment or collection allocated to an Invoice follows the Allocation to the Invoice. Its amount is spread pro rata over the Invoice's lines, and the tax lines are absorbed into the other lines. For example, a supplier payment for a fixed asset bought on credit counts as `fixed_assets`, not `supplier_payments`.
 - A line on the Suspense Account, or on an account with no category and no default, lands in `unclassified`. Set a `cashFlowCategory` on the account to move it into an activity.
+- A card payment, cash paid from a Cash Account to a credit card account, lands by default on the card account's category, on the date the cash left the bank. Pass `groupCards=false` to see what the card bought instead. See [Card payments](#card-payments).
+
+#### Card payments
+
+A Card Charge is what a credit card paid for the Entity: a line on a credit card account in an entry with no line on a Cash Account or another card account. A purchase is a charge; a refund is a negative charge. The entry's other lines say what the charge bought.
+
+With `groupCards=true`, the default, each card payment is one flow on the card account's category. With `groupCards=false`, each card payment opens into the Card Charges it paid, and each part lands on the category of what the card bought. For example, a payment that settled a software purchase on the card counts under that purchase's category, such as `supplier_payments`.
+
+A card payment pays each card's charges in this order:
+
+1. The charges of a day count before that day's payments.
+2. A payment first nets the refunds still waiting on the card, then pays the oldest charges first.
+3. A partial payment leaves the rest of a charge for the next payment, and an overpayment pays the next charges.
+4. Debt moved from one card to another carries the charges it paid.
+
+Each card keeps its charges per currency. The cash spreads over a foreign currency charge by its amount in that currency, so the charge counts for what the bank paid. A charge that is itself allocated to an Invoice follows that Invoice, as above. What a payment can't open, such as a cash advance, a migrated balance, or an overpayment no charge has used yet, stays on the card account's category.
+
+Every opened part keeps the date and the entry of the bank payment, so the cash shows in the period it left. `groupCards` only changes how the flows are presented: `openingCash`, `closingCash`, and `netChange` are the same either way.
 
 **Query params**
 
@@ -543,6 +561,7 @@ Each entry's cash lands on the entry's other accounts, classified by their [cash
 | `exerciseStart` | ISO date | Yes | Start of the period |
 | `cutoffDate` | ISO date | Yes | End of the period (must be on or after `exerciseStart`) |
 | `groupBy` | enum | No | `none` (default), `month`, `quarter`, or `year` |
+| `groupCards` | boolean | No | `true` (default) shows each card payment as one flow on the card account's category; `false` opens it into the [Card Charges](#card-payments) it paid. Another value returns `400` |
 | `basisId` | UUID | Conditional | Required when the Entity has at least one Basis; must be omitted otherwise |
 
 **Response**
@@ -594,15 +613,16 @@ Returns the entries behind one line of the cash flow statement. To explain the f
 | `cutoffDate` | ISO date | Yes | End of the period (must be on or after `exerciseStart`) |
 | `category` | enum | Yes | A category from the table above, `unclassified`, or `cash_in_transit` |
 | `accountId` | UUID | No | Narrow the entries to one account of the line |
+| `groupCards` | boolean | No | `true` (default) or `false`, as on the [statement](#card-payments). Pass the value the statement used, so the entries add up to its line |
 | `basisId` | UUID | Conditional | Required when the Entity has at least one Basis; must be omitted otherwise |
 
 **Response**
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `entries` | array | Entries in date order, then by entry id, then by account code, each with the fields below |
+| `entries` | array | Entries in date order, then by entry id, then by account code, Invoice, and Card Charge, each with the fields below |
 
-An entry that lands on several accounts of the line appears once per account.
+An entry that lands on several accounts of the line appears once per account. With `groupCards=false`, a card payment appears once per Card Charge it paid on the line, each with the bank payment's `entryId` and `entryDate`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -615,11 +635,14 @@ An entry that lands on several accounts of the line appears once per account.
 | `amount` | integer | Cash flow on this account; positive is cash in |
 | `traced` | boolean | `true` when the amount followed an Allocation to an Invoice |
 | `invoiceId` | UUID or null | Invoice the amount was traced to; `null` when `traced` is `false` |
+| `cardChargeEntryId` | UUID or null | With `groupCards=false`, the entry of the Card Charge this part of a card payment paid; `null` on every other row |
 
 ```bash
 curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/reports/cash-flow/entries?exerciseStart=2026-01-01&cutoffDate=2026-03-31&category=supplier_payments" \
   -H "Cookie: <session-cookie>"
 ```
+
+In the app, **Flujo de caja** has an **Agrupar tarjetas** switch inside **Agrupar por**. It's on by default. Turn it off to open card payments into the charges they paid. Click a cell to open its entries. A row tagged **Vía tarjeta** is part of a card payment, and clicking it opens the entry of the card purchase. A row tagged **Vía factura** followed an Allocation to an Invoice.
 
 ### Cash burn and runway
 
