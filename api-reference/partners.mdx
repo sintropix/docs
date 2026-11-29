@@ -483,7 +483,7 @@ The kept Partner takes these shared fields from the merged Partner only where it
 
 In each Entity, the kept Partner takes the merged Partner's `defaultPurchaseAccountId` when it has none there. It takes the merged Partner's Booking Template, with its `documentKind`, and `booksAutomatically` only when it has no template in that Entity. Otherwise, Sintropix removes the merged Partner's template.
 
-The kept Partner also takes every [Payment Order](/api-reference/payment-batches), [Expense Claim](/api-reference/expense-claims), and [Loan](/api-reference/loans) of the merged Partner, Draft Loans and active ones included, and its [Bank Details](#bank-details) when the kept Partner has none.
+The kept Partner also takes every [Payment Order](/api-reference/payment-batches), [Reimbursement](/api-reference/reimbursements), and [Loan](/api-reference/loans) of the merged Partner, Draft Loans and active ones included, and its [Bank Details](#bank-details) when the kept Partner has none.
 
 The merge also clears every [Follow-up](/api-reference/follow-ups) that names the merged Partner. A Partner merged earlier into the merged Partner now points at the kept Partner.
 
@@ -584,7 +584,7 @@ In the app, pick **Documento por pagar** or **Solo impuesto** in the template's 
 | `accountId` | uuid | Ledger Account of the Entity the line posts to. |
 | `side` | string | `debit` or `credit`. |
 
-A template needs at least 2 and at most 10,000 lines. An `invoice` template has exactly one line that uses `invoice_total`: the **Control Line**. A `tax_only` template has none, and none of its lines may post to an account whose sub-type is `payable`, `expense_rendition_payable`, or `receivable` (`409`, `TAX_ONLY_LINE_ON_CONTROL_ACCOUNT_ERROR`). A wrong number of `invoice_total` lines is refused with `400`.
+A template needs at least 2 and at most 10,000 lines. An `invoice` template has exactly one line that uses `invoice_total`: the **Control Line**. A `tax_only` template has none, and none of its lines may post to an account whose sub-type is `payable`, `reimbursement_payable`, or `receivable` (`409`, `TAX_ONLY_LINE_ON_CONTROL_ACCOUNT_ERROR`). A wrong number of `invoice_total` lines is refused with `400`.
 
 On an `invoice` template, the Control Line must follow the control line rules of [Book invoice](/api-reference/invoices#post-/invoices/invoiceid/book) for a payable invoice: a `credit` on an open-item payable liability account. Other lines may post to the Control Line's account too. They book as ordinary open items of the Partner. Only the `invoice_total` line becomes the Invoice's Control Line.
 
@@ -690,7 +690,7 @@ Remove the template. This also turns `booksAutomatically` off and sets `document
 | Code | Status | Meaning |
 | --- | --- | --- |
 | `PARTNER_BOOKS_AUTOMATICALLY_REQUIRES_BOOKING_TEMPLATE_ERROR` | `409` | `booksAutomatically: true` was sent for a Partner without a template. |
-| `TAX_ONLY_LINE_ON_CONTROL_ACCOUNT_ERROR` | `409` | A line of a `tax_only` template posts to an account whose sub-type is `payable`, `expense_rendition_payable`, or `receivable`. `params: { ledgerAccountId, ledgerAccountSubtype }`. |
+| `TAX_ONLY_LINE_ON_CONTROL_ACCOUNT_ERROR` | `409` | A line of a `tax_only` template posts to an account whose sub-type is `payable`, `reimbursement_payable`, or `receivable`. `params: { ledgerAccountId, ledgerAccountSubtype }`. |
 
 A Control Line on the wrong side or on an account Book invoice refuses as a payable control account is answered with the same error Book invoice returns.
 

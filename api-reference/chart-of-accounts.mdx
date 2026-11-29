@@ -348,7 +348,7 @@ Each account in `accounts` carries:
 | `description` | string or null | Optional free-text description |
 | `type` | enum | `asset`, `liability`, `equity`, `income`, `cost_of_goods_sold`, `operating_expense`, `other_income`, `other_expense` |
 | `tracking` | enum | `balance` or `open_item` |
-| `subtype` | enum or null | `fixed_asset`, `receivable`, `unbilled_receivable`, `payable`, `unbilled_payable`, `internal_transfer`, `migration_clearing`, `suspense`, `cash`, `prepaid_expense`, `deferred_revenue`, `expense_rendition_payable`, `retained_earnings`, `credit_card`, `exchange_difference`, `loan`, `translation_reserve` |
+| `subtype` | enum or null | `fixed_asset`, `receivable`, `unbilled_receivable`, `payable`, `unbilled_payable`, `internal_transfer`, `migration_clearing`, `suspense`, `cash`, `prepaid_expense`, `deferred_revenue`, `reimbursement_payable`, `retained_earnings`, `credit_card`, `exchange_difference`, `loan`, `translation_reserve` |
 | `cashFlowCategory` | enum or null | Line of the [cash flow statement](/api-reference/reports#cash-flow-statement) where a flow against the account appears: `customer_receipts`, `supplier_payments`, `employee_payments`, `taxes`, `other_operating`, `fixed_assets`, `other_investing`, `borrowings`, `interest`, `dividends`, `equity_contributions`. `null` uses `defaultCashFlowCategory` |
 | `isMonetary` | boolean | Whether the account is a [Monetary Account](#monetary-accounts). Always `false` on an account that is not `asset` or `liability` |
 | `normalSide` | enum | `debit` or `credit`, derived from type |
@@ -484,7 +484,7 @@ Create a new Ledger Account.
 | `description` | string or null | No | Optional free-text description shown alongside the account in the app |
 | `type` | enum | Yes | `asset`, `liability`, `equity`, `income`, `cost_of_goods_sold`, `operating_expense`, `other_income`, `other_expense` |
 | `tracking` | enum | Yes | `balance` or `open_item` |
-| `subtype` | enum or null | No | `fixed_asset`, `receivable`, `unbilled_receivable`, `payable`, `unbilled_payable`, `internal_transfer`, `migration_clearing`, `suspense`, `cash`, `prepaid_expense`, `deferred_revenue`, `expense_rendition_payable`, `retained_earnings`, `credit_card`, `exchange_difference`, `loan`, `translation_reserve`; null or omitted means none |
+| `subtype` | enum or null | No | `fixed_asset`, `receivable`, `unbilled_receivable`, `payable`, `unbilled_payable`, `internal_transfer`, `migration_clearing`, `suspense`, `cash`, `prepaid_expense`, `deferred_revenue`, `reimbursement_payable`, `retained_earnings`, `credit_card`, `exchange_difference`, `loan`, `translation_reserve`; null or omitted means none |
 | `cashFlowCategory` | enum or null | No | Cash flow statement category, one of the values listed in the Chart of Accounts above; null or omitted uses the default of the sub-type or type |
 | `isMonetary` | boolean | No | Whether the account is a [Monetary Account](#monetary-accounts). Only an `asset` or `liability` account can be `true`. Omitted means `false` |
 | `groupAccountId` | UUID | Yes | [Group Account](#the-group-chart) of the Entity's Organization, of the same `type` |
@@ -545,7 +545,7 @@ curl -X POST https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/accounts \
 
 ## PATCH /api/entities/:entityId/ledger/accounts/:accountId
 
-Edit an existing Ledger Account. At least one field must be provided. Accounts with entries can only change type within compatible groups (for example, `income` to `other_income`, or `operating_expense` to `cost_of_goods_sold`), and can only change a stated sub-type between `payable` and `expense_rendition_payable`. See [Sub-type changes on an account with entries](#sub-type-changes-on-an-account-with-entries).
+Edit an existing Ledger Account. At least one field must be provided. Accounts with entries can only change type within compatible groups (for example, `income` to `other_income`, or `operating_expense` to `cost_of_goods_sold`), and can only change a stated sub-type between `payable` and `reimbursement_payable`. See [Sub-type changes on an account with entries](#sub-type-changes-on-an-account-with-entries).
 
 - **Path params:** `entityId` (UUID), `accountId` (UUID)
 - **Body:**
@@ -557,7 +557,7 @@ Edit an existing Ledger Account. At least one field must be provided. Accounts w
 | `description` | string or null | No | Free-text description; pass `null` to clear |
 | `type` | enum | No | `asset`, `liability`, `equity`, `income`, `cost_of_goods_sold`, `operating_expense`, `other_income`, `other_expense` (transition rules apply) |
 | `tracking` | enum | No | `balance` or `open_item` |
-| `subtype` | enum or null | No | `fixed_asset`, `receivable`, `unbilled_receivable`, `payable`, `unbilled_payable`, `internal_transfer`, `migration_clearing`, `suspense`, `cash`, `prepaid_expense`, `deferred_revenue`, `expense_rendition_payable`, `retained_earnings`, `credit_card`, `exchange_difference`, `loan`, `translation_reserve`, or null to clear (transition rules apply) |
+| `subtype` | enum or null | No | `fixed_asset`, `receivable`, `unbilled_receivable`, `payable`, `unbilled_payable`, `internal_transfer`, `migration_clearing`, `suspense`, `cash`, `prepaid_expense`, `deferred_revenue`, `reimbursement_payable`, `retained_earnings`, `credit_card`, `exchange_difference`, `loan`, `translation_reserve`, or null to clear (transition rules apply) |
 | `cashFlowCategory` | enum or null | No | Cash flow statement category; null to use the default. It can change while the account has entries |
 | `isMonetary` | boolean | No | Whether the account is a [Monetary Account](#monetary-accounts). Only an `asset` or `liability` account can be `true`. It can change while the account has entries |
 | `groupAccountId` | UUID | No | Map the account to another Group Account of its type. Required with a `type` change: a Group Account of the new type |
@@ -579,26 +579,26 @@ curl -X PATCH https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/accounts/
 While an account has entries (`hasEntries` is `true`), its sub-type follows these rules:
 
 - An account with no sub-type can still take one, except `suspense` and `translation_reserve`. Only an account with no lines can take those two. See [The Suspense Account](#the-suspense-account) and [The Translation Reserve Account](#the-translation-reserve-account).
-- A stated sub-type can switch between `payable` (**Por pagar**) and `expense_rendition_payable` (**Rendición por pagar**), in either direction. A `payable` Invoice takes either one as its control account, so the lines already posted keep their meaning.
+- A stated sub-type can switch between `payable` (**Por pagar**) and `reimbursement_payable` (**Rendición por pagar**), in either direction. A `payable` Invoice takes either one as its control account, so the lines already posted keep their meaning.
 - The sub-type `exchange_difference` (**Diferencia de cambio**) can be removed by setting `subtype` to `null`. It can't switch to another sub-type. See [Exchange Difference Accounts](#exchange-difference-accounts).
 - Every other change of a stated sub-type, including clearing it to `null`, is refused with `409` and `LEDGER_ACCOUNT_SUBTYPE_LOCKED_ERROR`.
-- An account cannot take a [common-only sub-type](/api-reference/bases#common-only-accounts) (`cash`, `receivable`, `payable`, `expense_rendition_payable`, `credit_card`, or `loan`) while a live or scheduled Basis Entry has a line on it. The change is refused with `409` and `LEDGER_ACCOUNT_COMMON_ONLY_SUBTYPE_HAS_BASIS_LINES_ERROR`.
-- An account that a record pins keeps its sub-type even within the pair. For example, while the [Expense Claim setting](/api-reference/expense-claims#before-you-submit-claims) names an account, changing its sub-type is refused with `409` and `LEDGER_ACCOUNT_FACT_PINNED_ERROR`.
+- An account cannot take a [common-only sub-type](/api-reference/bases#common-only-accounts) (`cash`, `receivable`, `payable`, `reimbursement_payable`, `credit_card`, or `loan`) while a live or scheduled Basis Entry has a line on it. The change is refused with `409` and `LEDGER_ACCOUNT_COMMON_ONLY_SUBTYPE_HAS_BASIS_LINES_ERROR`.
+- An account that a record pins keeps its sub-type even within the pair. For example, while the [Rendiciones setting](/api-reference/reimbursements#before-you-create-reimbursements) names an account, changing its sub-type is refused with `409` and `LEDGER_ACCOUNT_FACT_PINNED_ERROR`.
 
 A switch changes only the sub-type. The account's lines, open items, and Matches stay as they are, and its open lines stay in the payables [open positions](/api-reference/reports#open-positions-receivables-and-payables) and the payable total of the home dashboard.
 
 <Warning>
-  A switch changes the [default cash flow category](#cash-flow-categories) of an account whose `cashFlowCategory` is `null`: `payable` defaults to `supplier_payments`, and `expense_rendition_payable` to `employee_payments`. The cash flow statement then reports the account's cash under the new category in every period, past periods included. To keep the old category, set `cashFlowCategory` explicitly.
+  A switch changes the [default cash flow category](#cash-flow-categories) of an account whose `cashFlowCategory` is `null`: `payable` defaults to `supplier_payments`, and `reimbursement_payable` to `employee_payments`. The cash flow statement then reports the account's cash under the new category in every period, past periods included. To keep the old category, set `cashFlowCategory` explicitly.
 </Warning>
 
-Use the switch when the Entity already books renditions into a `payable` account, such as *Rendiciones por pagar*, and you want the [Expense Claim setting](/api-reference/expense-claims#before-you-submit-claims) to name it as its **Rendición por pagar** account:
+Use the switch when the Entity already books what it owes its people into a `payable` account, such as *Rendiciones por pagar*, and you want the [Rendiciones setting](/api-reference/reimbursements#before-you-create-reimbursements) to name it as its **Rendición por pagar** account:
 
 ```bash
 curl -X PATCH https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/accounts/$ACCOUNT_ID \
   -H "Content-Type: application/json" \
   -H "x-api-key: $SINTROPIX_API_KEY" \
   -H "x-audit-actor: my-agent" \
-  -d '{"subtype": "expense_rendition_payable"}'
+  -d '{"subtype": "reimbursement_payable"}'
 ```
 
 In the app, **Editar cuenta** on an account with entries offers only **Por pagar** and **Rendición por pagar** when the account has one of them, and explains why. On a **Diferencia de cambio** account, it offers **Diferencia de cambio** and **Ninguno**, and explains that the sub-type can only be removed. For any other sub-type, the **Subtipo** field is locked.
@@ -631,7 +631,7 @@ While `cashFlowCategory` is `null`, the account uses `defaultCashFlowCategory`, 
 | --- | --- |
 | Sub-type `receivable`, `unbilled_receivable`, or `deferred_revenue` | `customer_receipts` |
 | Sub-type `payable`, `unbilled_payable`, or `prepaid_expense` | `supplier_payments` |
-| Sub-type `expense_rendition_payable` | `employee_payments` |
+| Sub-type `reimbursement_payable` | `employee_payments` |
 | Sub-type `fixed_asset` | `fixed_assets` |
 | Sub-type `retained_earnings` | `equity_contributions` |
 | Sub-type `exchange_difference` | `other_operating` |
@@ -690,9 +690,9 @@ Create the account, or `PATCH` an existing one, with the matching `type`, `track
 
 An Accrual ties its booking line to each of its Releases with an Allocation, so it leaves nothing open on the account. A manual accrual that you write before the document exists stays open until you [match](/api-reference/allocations#post-/api/entities/entityid/ledger/allocations/match) it to the document's line. In the cash flow statement, an `unbilled_payable` account counts by default under `supplier_payments` and an `unbilled_receivable` account under `customer_receipts`.
 
-### Expense rendition payable
+### Reimbursement payable
 
-The sub-type `expense_rendition_payable` (**Rendición por pagar**) marks the account for what the Entity owes the people who paid its expenses with their own money. When an [Expense Claim](/api-reference/expense-claims) is approved, its Expense Rendition credits this account with the person as Partner.
+The sub-type `reimbursement_payable` (**Rendición por pagar**) marks the account for what the Entity owes the people who paid its expenses with their own money. When a [Reimbursement](/api-reference/reimbursements) books, it credits this account with the person as Partner. That credit is the Reimbursement's Control Line. See [What booking posts](/api-reference/reimbursements#what-booking-posts).
 
 Create the account, or `PATCH` an existing one, with `type: "liability"`, `tracking: "open_item"`, and the sub-type. A `payable` Invoice accepts it as its control account, as it accepts a `payable` account. Its open lines appear in the payables [open positions](/api-reference/reports#open-positions-receivables-and-payables) (**Por pagar**) and in the payable total of the home dashboard. In the cash flow statement, it counts by default under `employee_payments`.
 
@@ -855,9 +855,9 @@ curl -X DELETE https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/accounts
 | `LEDGER_ACCOUNT_DEFAULT_PURCHASE_IN_USE_ERROR` | A Partner names the account as its Default Purchase Account, and the change would make it ineligible for that role |
 | `LEDGER_ACCOUNT_TYPE_LOCKED_ERROR` | Type change not allowed for an account with entries |
 | `LEDGER_ACCOUNT_TRACKING_LOCKED_ERROR` | Tracking change not allowed |
-| `LEDGER_ACCOUNT_SUBTYPE_LOCKED_ERROR` | Subtype change not allowed for an account with entries. Only a switch between `payable` and `expense_rendition_payable`, or removing `exchange_difference` (`null`), is allowed |
+| `LEDGER_ACCOUNT_SUBTYPE_LOCKED_ERROR` | Subtype change not allowed for an account with entries. Only a switch between `payable` and `reimbursement_payable`, or removing `exchange_difference` (`null`), is allowed |
 | `LEDGER_ACCOUNT_COMMON_ONLY_SUBTYPE_HAS_BASIS_LINES_ERROR` | The account would take a [common-only sub-type](/api-reference/bases#common-only-accounts) while a live or scheduled Basis Entry has a line on it. `params: { ledgerAccountId, subtype }` (`409`) |
-| `LEDGER_ACCOUNT_FACT_PINNED_ERROR` | Type, subtype, or tracking change not allowed while a record pins the account, such as the Control Line of a Booking Template. A [Budget](/api-reference/budgets) that plans the account pins its type, a Bank Account of kind `bank` pins the `cash` sub-type of its Ledger Account, and the [Expense Claim setting](/api-reference/expense-claims#before-you-submit-claims) pins the sub-type of the accounts it names. A [Loan](/api-reference/loans#the-loans-accounts) keeps the sub-type `loan` off its interest payable accounts |
+| `LEDGER_ACCOUNT_FACT_PINNED_ERROR` | Type, subtype, or tracking change not allowed while a record pins the account, such as the Control Line of a Booking Template. A [Budget](/api-reference/budgets) that plans the account pins its type, a Bank Account of kind `bank` pins the `cash` sub-type of its Ledger Account, and the [Rendiciones setting](/api-reference/reimbursements#before-you-create-reimbursements) pins the sub-type of the account it names. A [Loan](/api-reference/loans#the-loans-accounts) keeps the sub-type `loan` off its interest payable accounts |
 | `LEDGER_ACCOUNT_SUBTYPE_TYPE_INCOMPATIBLE_ERROR` | Subtype incompatible with the account type |
 | `LEDGER_ACCOUNT_SUBTYPE_TRACKING_INCOMPATIBLE_ERROR` | Subtype incompatible with the tracking |
 | `LEDGER_ACCOUNT_MONETARY_TYPE_INCOMPATIBLE_ERROR` | Only an `asset` or `liability` account can be monetary. `params: { ledgerAccountType }` (`400`) |

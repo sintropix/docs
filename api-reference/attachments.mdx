@@ -1,14 +1,14 @@
 ---
 title: "Attachments API: Upload and Manage Files"
 sidebarTitle: "Attachments"
-description: "Upload, confirm, list, retrieve signed URLs, and delete attachments on invoices, bank movements, and ledger entries using the Sintropix ERP HTTP API."
+description: "Upload, confirm, list, retrieve signed URLs, and delete attachments on invoices, bank movements, ledger entries, and Reimbursements using the Sintropix ERP HTTP API."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
 
-The Attachments API lets you associate files with invoices, bank movements, and general ledger entries. Every host follows the same two-phase upload pattern: request a presigned upload URL, PUT the file from your client, then confirm the upload so the record is created. You can list attachments, fetch a temporary download URL, and remove an attachment when it is no longer needed.
+The Attachments API lets you associate files with invoices, bank movements, general ledger entries, and [Reimbursements](/api-reference/reimbursements). Every host follows the same two-phase upload pattern: request a presigned upload URL, PUT the file from your client, then confirm the upload so the record is created. You can list attachments, fetch a temporary download URL, and remove an attachment when it is no longer needed.
 
-All three hosts share the same five endpoints. Replace the host path segment with the resource you are targeting.
+All four hosts share the same five endpoints. Replace the host path segment with the resource you are targeting.
 
 <AppLink
   url="https://app.sintropix.com/{entityId}/invoices?open={invoiceId}"
@@ -22,6 +22,7 @@ All three hosts share the same five endpoints. Replace the host path segment wit
 | Invoice | `POST /api/entities/:entityId/invoices/:invoiceId/attachments` |
 | Bank movement | `POST /api/entities/:entityId/bank-movements/:movementId/attachments` |
 | Ledger entry | `POST /api/entities/:entityId/ledger/entries/:entryId/attachments` |
+| Reimbursement | `POST /api/entities/:entityId/reimbursements/:reimbursementId/attachments` |
 
 ## Two-phase upload flow
 
@@ -42,7 +43,7 @@ Request a presigned upload URL and an attachment ID before uploading file bytes.
 | Parameter | Type | Description |
 | --- | --- | --- |
 | `entityId` | UUID | Entity that owns the parent resource. |
-| `invoiceId` | UUID | Parent invoice (or `movementId` / `entryId` for other hosts). |
+| `invoiceId` | UUID | Parent invoice (or `movementId` / `entryId` / `reimbursementId` for other hosts). |
 
 ### Body parameters
 
@@ -90,7 +91,7 @@ After PUTting the file to the presigned URL, confirm the upload to create the at
 | Parameter | Type | Description |
 | --- | --- | --- |
 | `entityId` | UUID | Entity that owns the parent resource. |
-| `invoiceId` | UUID | Parent invoice (or `movementId` / `entryId` for other hosts). |
+| `invoiceId` | UUID | Parent invoice (or `movementId` / `entryId` / `reimbursementId` for other hosts). |
 
 ### Body parameters
 
@@ -149,7 +150,7 @@ Retrieve all attachments linked to a host resource.
 | Parameter | Type | Description |
 | --- | --- | --- |
 | `entityId` | UUID | Entity that owns the parent resource. |
-| `invoiceId` | UUID | Parent invoice (or `movementId` / `entryId` for other hosts). |
+| `invoiceId` | UUID | Parent invoice (or `movementId` / `entryId` / `reimbursementId` for other hosts). |
 
 ### Response
 
@@ -173,7 +174,7 @@ Generate a temporary signed URL to download a specific attachment.
 | Parameter | Type | Description |
 | --- | --- | --- |
 | `entityId` | UUID | Entity that owns the parent resource. |
-| `invoiceId` | UUID | Parent invoice (or `movementId` / `entryId` for other hosts). |
+| `invoiceId` | UUID | Parent invoice (or `movementId` / `entryId` / `reimbursementId` for other hosts). |
 | `attachmentId` | UUID | Attachment to retrieve. |
 
 ### Response
@@ -206,7 +207,7 @@ Remove an attachment and its link to the host resource. The response has no body
 | Parameter | Type | Description |
 | --- | --- | --- |
 | `entityId` | UUID | Entity that owns the parent resource. |
-| `invoiceId` | UUID | Parent invoice (or `movementId` / `entryId` for other hosts). |
+| `invoiceId` | UUID | Parent invoice (or `movementId` / `entryId` / `reimbursementId` for other hosts). |
 | `attachmentId` | UUID | Attachment to delete. |
 
 ### Response
@@ -253,7 +254,7 @@ Attachment domain errors carry a `code` and a `params` object in the body.
 | `400` | `ATTACHMENT_CONTENT_TYPE_NOT_SUPPORTED_ERROR` | `{ attachmentId, contentType }` | The uploaded object's content type isn't one of the accepted types. |
 | `400` | `ATTACHMENT_BYTE_SIZE_EMPTY_ERROR` | `{ attachmentId }` | The uploaded object is empty. |
 | `400` | `ATTACHMENT_BYTE_SIZE_TOO_LARGE_ERROR` | `{ attachmentId, byteSize, maxByteSize }` | The uploaded object is larger than 25 MB. |
-| `404` | `ATTACHMENT_HOST_NOT_FOUND_ERROR` | `{ hostKind, hostId }` | The host resource doesn't exist in the Entity. `hostKind` is `invoices`, `bank-movements`, or `ledger/entries`. |
+| `404` | `ATTACHMENT_HOST_NOT_FOUND_ERROR` | `{ hostKind, hostId }` | The host resource doesn't exist in the Entity. `hostKind` is `invoices`, `bank-movements`, `ledger/entries`, or `reimbursements`. |
 | `404` | `ATTACHMENT_NOT_FOUND_ERROR` | `{ attachmentId }` | No attachment with that id is linked to the host. |
 | `409` | `ATTACHMENT_UPLOAD_NOT_FOUND_ERROR` | `{ attachmentId }` | Confirm found no uploaded file for that `attachmentId`. |
 | `409` | `ATTACHMENT_ALREADY_EXISTS_ERROR` | `{ attachmentId }` | The attachment was already confirmed. A file backs at most one host. |
