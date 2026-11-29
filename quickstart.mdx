@@ -35,7 +35,7 @@ Getting up and running on Sintropix doesn't require a lengthy implementation. Yo
     Beyond banks, Sintropix connects to the tools your finance team already uses. Head to **Configuración → Integraciones** and connect what applies to your stack:
 
     - **Payroll** — [Buk](https://www.buk.cl): connect your Buk with its address and an API key, and Sintropix lists the Empresas the key reaches. Link each Empresa to an Entity to centralize its monthly payroll into your general ledger. See [Buk](/api-reference/integrations#buk).
-    - **Expenses** — [Xpendit](https://www.xpendit.com): route each Subsidiary to a Source, and each sync lands the expenses Xpendit approved as Reimbursements and books each one that needs no review, without manual re-entry. See [Expense Feeds](/api-reference/source-feeds#expense-feeds).
+    - **Expenses** — [Xpendit](https://www.xpendit.com): route each Subsidiary to the Reimbursements of an Entity, and each sync lands the expenses Xpendit approved as Reimbursements and books each one that needs no review, without manual re-entry. See [Reimbursement Feeds](/api-reference/reimbursement-feeds).
     - **Payments** — [Stripe](https://stripe.com) or Mercado Pago: feed the account's balance into a Bank Account, and its charges, refunds, fees, and payouts land as Movements that you reconcile. See [Bank Feeds](/api-reference/bank-feeds).
 
     You connect each integration once, through OAuth or an API key. Connecting alone brings in no data: data starts flowing when you route the integration to an entity through its feeds. Sintropix syncs every feed every 4 hours, and you can sync one on demand.

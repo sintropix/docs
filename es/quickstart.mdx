@@ -35,7 +35,7 @@ Empezar a usar Sintropix no requiere una implementación larga. Conectas tu enti
     Además de los bancos, Sintropix se conecta con las herramientas que tu equipo financiero ya usa. Ve a **Configuración → Integraciones** y conecta lo que aplique a tu stack:
 
     - **Nómina**: [Buk](https://www.buk.cl). Conecta tu Buk con su dirección y una clave de API, y Sintropix lista las empresas que alcanza la clave. Vincula cada empresa a una entidad para centralizar sus remuneraciones de cada mes en tu libro mayor. Consulta [Buk](/api-reference/integrations#buk).
-    - **Gastos**: [Xpendit](https://www.xpendit.com). Asigna cada filial de Xpendit a una fuente, y cada sincronización carga como rendiciones los gastos que Xpendit aprobó y contabiliza cada una que no necesita revisión, sin volver a digitarlos. Consulta [Expense Feeds](/api-reference/source-feeds#expense-feeds).
+    - **Gastos**: [Xpendit](https://www.xpendit.com). Asigna cada filial de Xpendit a las rendiciones de una entidad legal, y cada sincronización carga como rendiciones los gastos que Xpendit aprobó y contabiliza cada una que no necesita revisión, sin volver a digitarlos. Consulta [Reimbursement Feeds](/api-reference/reimbursement-feeds).
     - **Pagos**: [Stripe](https://stripe.com) o Mercado Pago. Lleva el saldo de la cuenta a una cuenta bancaria, y sus cobros, reembolsos, comisiones y retiros llegan como movimientos que tú concilias. Consulta [Bank Feeds](/api-reference/bank-feeds).
 
     Conectas cada integración una sola vez, por OAuth o con una clave de API. Conectarla no trae datos por sí sola: los datos empiezan a fluir cuando asignas la integración a una entidad mediante sus feeds. Sintropix sincroniza cada feed cada 4 horas, y puedes sincronizar uno cuando quieras.

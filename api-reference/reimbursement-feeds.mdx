@@ -1,0 +1,360 @@
+---
+title: "Sintropix Reimbursement Feeds API: Land an Expense Tool's Expenses as Reimbursements"
+sidebarTitle: "Reimbursement Feeds"
+description: "Route one Provider Account of an expense tool, such as an Xpendit Subsidiary, to the Reimbursements of an Entity. Each sync lands the expenses the tool approved, updates the ones still in review, excludes the ones the tool withdrew, and flags a change to a booked or excluded Reimbursement as a Feed Divergence."
+---
+
+A **Reimbursement Feed** routes one **Provider Account** of an expense tool to the [Reimbursements](/api-reference/reimbursements) of one Entity. A Provider Account is one account inside the external account of an [Integration](/api-reference/integrations). Today only [Xpendit](/api-reference/integrations#xpendit) feeds Reimbursements, and its Provider Accounts are the Subsidiaries of the enterprise.
+
+Each sync reads every expense of the Subsidiary created from the Feed's **Link Date** on, and decides what to do with each one against its Reimbursement:
+
+- An expense the tool approved lands as an approved Reimbursement, which books itself when no [review flag](/api-reference/reimbursements#review-flags) stands.
+- A Reimbursement still in review takes the changes the tool made since the last sync. A change a person made in Sintropix stands until the tool changes that same field.
+- An expense the tool withdrew is excluded while it's in review, and comes back when the tool approves it again.
+- A booked or excluded Reimbursement is never rewritten. A change the tool made is kept on it as a [Feed Divergence](#feed-divergence) for you to review.
+
+Sintropix syncs every Reimbursement Feed on its own every 4 hours, and you can also [sync one on demand](#post-/reimbursement-feeds/reimbursementfeedid/sync).
+
+## Routing rules
+
+- **An Entity holds one Reimbursement Feed.** A second one answers `409` with `REIMBURSEMENT_FEED_ENTITY_ALREADY_FED_ERROR`.
+- **One Provider Account feeds one Entity.** A Subsidiary that another Feed already reads answers `409` with `REIMBURSEMENT_FEED_PROVIDER_ACCOUNT_ALREADY_FED_ERROR`.
+- **The Provider lists the account.** List the Provider Accounts with [`GET /integrations/:integrationId/provider-accounts`](/api-reference/integrations#get-/integrations/integrationid/provider-accounts). An id the Provider doesn't list answers `422` with `REIMBURSEMENT_FEED_PROVIDER_ACCOUNT_NOT_FOUND_ERROR`.
+- **The Integration lands Reimbursements.** Its `feedsReimbursements` is `true`. Any other Integration answers `422` with `REIMBURSEMENT_FEED_NOT_SUPPORTED_ERROR`.
+
+An Integration belongs to the Organization, and its Reimbursement Feeds route it to Entities. An Integration lists its Feeds in `reimbursementFeeds`.
+
+### Route a Subsidiary in the app
+
+1. Open **Configuración → Integraciones** and click the Xpendit Integration.
+2. Under **Dónde llegan los gastos**, pick the Entity of each Subsidiary and the date to read its expenses from.
+3. Click **Alimentar**.
+
+Until each Subsidiary has an Entity, the Integration's row shows **Falta elegir dónde llegan los gastos**. A routed Subsidiary shows the line **Rendiciones alimentadas**, with the Entity, the **Cuenta del proveedor**, and the date it reads from (**Desde**). The line offers **Sincronizar**, **Ver historial**, and **Dejar de alimentar**.
+
+## The Reimbursement Feed object
+
+Every route on this page returns Feeds in this shape.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | uuid | Feed id. You choose it on create. |
+| `entityId` | uuid | The Entity whose Reimbursements the Feed lands. |
+| `organizationId` | uuid | The Organization of the Entity and the Integration. |
+| `integrationId` | uuid | The Integration the Feed reads through. |
+| `providerAccountId` | string | The Provider Account the Feed reads, such as the id of an Xpendit Subsidiary. |
+| `feedStartDate` | string (`YYYY-MM-DD`) | The Link Date: the Feed reads the expenses created on this day or later, on the tool's calendar. |
+| `lastSyncedAt` | ISO 8601 timestamp \| null | When the Feed last completed a successful sync. `null` until the first success. |
+| `lastSyncRun` | sync run object \| null | The most recent sync, whatever its outcome. `null` until the first sync settles. |
+| `createdAt`, `updatedAt` | ISO 8601 timestamp | Row timestamps. |
+
+### The sync run object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | uuid | Run id. |
+| `entityId`, `integrationId`, `reimbursementFeedId` | uuid | What the run belonged to. |
+| `feedStartDate` | string (`YYYY-MM-DD`) | The Link Date the run read from. |
+| `sweptTo` | string (`YYYY-MM-DD`) | The day the run ran, on the tool's calendar. For Xpendit, Santiago's. |
+| `landedCount` | integer | Expenses that landed as new Reimbursements. |
+| `updatedCount` | integer | Reimbursements in review that the run updated or excluded, and Reimbursements it brought back from its own exclusion. |
+| `unchangedCount` | integer | Reimbursements the run left as they were. |
+| `ignoredCount` | integer | Expenses the run read and didn't land. See [Ignored expenses](#ignored-expenses). |
+| `rejectedCount` | integer | Expenses that couldn't land or change. See [Rejected expenses](#rejected-expenses). |
+| `divergedCount` | integer | Booked or excluded Reimbursements that took a new [Feed Divergence](#feed-divergence). |
+| `outcome` | `success` \| `failure` | How the run ended. A failed run counts nothing. |
+| `failureCode` | string \| null | The error code when `outcome` is `failure` and the failure was coded, such as `REIMBURSEMENT_SETTING_NOT_SET_ERROR`. |
+| `report` | object | `{ rejected, ignored, files? }`. See [The run report](#the-run-report). |
+| `occurredAt` | ISO 8601 timestamp | When the run settled. |
+
+## POST `/reimbursement-feeds`
+
+`POST /api/entities/:entityId/reimbursement-feeds`
+
+Route a Provider Account to the Reimbursements of the Entity.
+
+**Body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | uuid | Yes | Client-generated id. Retrying the same `POST` with the same id answers `409` with `REIMBURSEMENT_FEED_ALREADY_EXISTS_ERROR` instead of creating a duplicate. |
+| `integrationId` | uuid | Yes | The Integration to read through: any Integration of the Entity's Organization whose `feedsReimbursements` is `true`. Another Organization's answers `404` with `INTEGRATION_NOT_FOUND_ERROR`. |
+| `providerAccountId` | string | Yes | The id of the Provider Account to read, from [`GET /integrations/:integrationId/provider-accounts`](/api-reference/integrations#get-/integrations/integrationid/provider-accounts). |
+| `feedStartDate` | string (`YYYY-MM-DD`) | Yes | The Link Date: the earliest creation day of the expenses to read. |
+
+The body takes no other field.
+
+**Response** (`201`): the Reimbursement Feed object, with `lastSyncRun: null`.
+
+```bash
+curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursement-feeds" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "x-audit-reason: Route the Acme Chile subsidiary to its Reimbursements" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+    "integrationId": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+    "providerAccountId": "4821",
+    "feedStartDate": "2026-10-01"
+  }'
+```
+
+## POST `/reimbursement-feeds/:reimbursementFeedId/sync`
+
+`POST /api/entities/:entityId/reimbursement-feeds/:reimbursementFeedId/sync`
+
+Sync the Feed now. The call has no body. In the app, click **Sincronizar** on the Feed's line in the Integration's panel.
+
+Before the first sync, set the Entity's [Rendiciones setting](/api-reference/reimbursements#before-you-create-reimbursements), which names its **Rendición por pagar** account. Without it, the sync fails with `409` and `REIMBURSEMENT_SETTING_NOT_SET_ERROR`, lands nothing, and records a failed run. The Feed doesn't need the Approver, because the tool already approved each expense it lands.
+
+**Response** (`200`): `{ feed, syncRun }`, the Feed as it is now and the run that just settled. The Reimbursements are not included: read them with [`GET /reimbursements`](/api-reference/reimbursements#get-/reimbursements).
+
+```bash
+curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursement-feeds/$FEED_ID/sync" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent"
+```
+
+```json
+{
+  "feed": {
+    "id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+    "entityId": "8b0a7d5e-6a3c-4f2b-9e1d-2c4b6a8f0e21",
+    "organizationId": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+    "integrationId": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+    "providerAccountId": "4821",
+    "feedStartDate": "2026-10-01",
+    "lastSyncedAt": "2026-11-29T15:45:12.000Z",
+    "lastSyncRun": { "...": "same object as syncRun" },
+    "createdAt": "2026-10-01T12:00:00.000Z",
+    "updatedAt": "2026-11-29T15:45:12.000Z"
+  },
+  "syncRun": {
+    "id": "a6b7c8d9-e0f1-4a2b-8c3d-4e5f6a7b8c9d",
+    "entityId": "8b0a7d5e-6a3c-4f2b-9e1d-2c4b6a8f0e21",
+    "integrationId": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+    "reimbursementFeedId": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+    "feedStartDate": "2026-10-01",
+    "sweptTo": "2026-11-29",
+    "landedCount": 4,
+    "updatedCount": 1,
+    "unchangedCount": 37,
+    "ignoredCount": 1,
+    "rejectedCount": 0,
+    "divergedCount": 1,
+    "outcome": "success",
+    "failureCode": null,
+    "report": {
+      "rejected": [],
+      "ignored": [
+        { "expenseId": "c9d8e7f6-a5b4-4c3d-9e2f-1a0b9c8d7e6f", "expenseNumber": 1187, "reason": "not_approved" }
+      ],
+      "files": { "attached": 4, "held": 37, "missing": 0, "deferred": 0, "failed": [] }
+    },
+    "occurredAt": "2026-11-29T15:45:12.000Z"
+  }
+}
+```
+
+## GET `/reimbursement-feeds/:reimbursementFeedId/sync-runs`
+
+`GET /api/entities/:entityId/reimbursement-feeds/:reimbursementFeedId/sync-runs`
+
+List the latest 20 runs of the Feed, newest first, whatever their outcome. In the app, click **Ver historial** on the Feed's line to open **Historial de sincronizaciones**. Each run shows the range of expenses it read, its counts, the rejected expenses (**Gastos rechazados**), and the ignored ones (**Gastos ignorados**).
+
+**Response** (`200`): `{ syncRuns }`, an array of sync run objects.
+
+## DELETE `/reimbursement-feeds/:reimbursementFeedId`
+
+`DELETE /api/entities/:entityId/reimbursement-feeds/:reimbursementFeedId`
+
+Stop the Feed. The Reimbursements and the categories it landed stay, and their `reimbursementFeedId` becomes `null`. In the app, click **Dejar de alimentar** on the Feed's line and confirm.
+
+**Response** (`200`): the Reimbursement Feed object as it was before the delete.
+
+Disconnecting the Integration with [`DELETE /integrations/:integrationId`](/api-reference/integrations#delete-/integrations/integrationid) stops every Reimbursement Feed of it the same way.
+
+## What a sync does with each expense
+
+A sync reads every expense of the Provider Account created from the Link Date to the day it runs, oldest first. Each expense is one of three kinds:
+
+| The tool's expense | For Xpendit |
+| --- | --- |
+| **Approved** | A `reimbursement`, `one_time_fund`, or `recurrent_fund` expense whose `state` is `approved`, `accounted`, or `paid`. |
+| **Withdrawn** | An expense of those kinds that Xpendit deactivated or no longer approves. |
+| **Untracked** | A `corporate_card` or `other` expense. A Reimbursement Feed never lands one. |
+
+Each Reimbursement has the expense's own id, so a later sync finds it. The sync then decides one action per expense, from the Reimbursement's [status](/api-reference/reimbursements#statuses):
+
+| The Reimbursement | Approved expense | Withdrawn or untracked expense |
+| --- | --- | --- |
+| Doesn't exist | Lands as an approved Reimbursement. See [What lands](#what-lands). | Ignored. |
+| Belongs to another Entity | Ignored, with `landed_elsewhere`. | Ignored, with `landed_elsewhere`. |
+| `pending_approval` or `rejected` | Left as it is. | Left as it is. |
+| `needs_review` | Takes what the tool changed. See [Changes to a Reimbursement in review](#changes-to-a-reimbursement-in-review). | Excluded with the reason `Retirado en Xpendit`. |
+| `excluded` by the Feed | Back to review, with what the tool changed. | Left as it is. |
+| `excluded` by a person | Never rewritten. A field the tool changed is a [Feed Divergence](#feed-divergence). | Left as it is. |
+| `booked` | Never rewritten. A field the tool changed is a [Feed Divergence](#feed-divergence). | Never rewritten. The withdrawal is a Feed Divergence. |
+
+Each action is written on its own, so an expense that fails doesn't stop the others. A Reimbursement that lands, comes back to review, or takes a change also tries again to link its [Target Invoice](/api-reference/reimbursements#linking-the-suppliers-invoice) and to book.
+
+The Feed only reverses its own exclusions. An exclusion you make yourself, with [`POST /reimbursements/:reimbursementId/exclude`](/api-reference/reimbursements#post-/reimbursements/reimbursementid/exclude), stays when the tool approves the expense again. An exclusion the Feed made has `excludedByFeed: true` on the Reimbursement.
+
+### What lands
+
+Each landed Reimbursement gets these values:
+
+| Reimbursement field | Value |
+| --- | --- |
+| `id` | The expense's id at Xpendit. |
+| `partnerId` | The person who reported the expense. Sintropix finds or creates the Partner by the person's RUT, in any format. A person with no valid RUT is found or created by name. |
+| `expenseDate` | The day of Xpendit's last approval of the expense, on Santiago's calendar. The receipt's own date goes to the Additional Information. See [Date of a landed Reimbursement](#date-of-a-landed-reimbursement). |
+| `currency`, `amount` | The Subsidiary's currency and the amount the Subsidiary pays back in it. It can be any currency Sintropix knows. |
+| `receiptCurrency`, `receiptAmount` | The currency and amount on the receipt, when they differ from `currency` and `amount`, for example a purchase abroad. `null` otherwise. |
+| `memo` | The merchant and the description, such as `COPEC · Combustible visita cliente`. Without either, the category's name. |
+| `receiptKind` | `invoice` when the Entity holds a payable Invoice with the merchant's tax id and document number, or when Xpendit names the document a factura or an invoice. `receipt` otherwise. |
+| `merchantName`, `merchantTaxId`, `documentNumber` | The merchant's name, its tax id, and the receipt's document number, as Xpendit states them. A tax id that reads as a RUT is stored in its canonical form. Each is `null` when Xpendit states none. |
+| `categoryId` | The Entity's category for the expense's Xpendit category. See [Reimbursement categories from Xpendit](#reimbursement-categories-from-xpendit). |
+| `reimbursementFeedId` | The Feed that landed it. |
+| `feedReportedFacts` | What the tool reported. See [Changes to a Reimbursement in review](#changes-to-a-reimbursement-in-review). |
+
+The Reimbursement books like any other: see [What booking posts](/api-reference/reimbursements#what-booking-posts). An `invoice` Reimbursement books once the supplier's Invoice of that tax id and document number is in the books and booked. It carries what Xpendit states of the expense as Additional Information: the expense number, the date of the receipt (`Xpendit fecha del gasto`), the merchant and its RUT, the document number, the document type, the amount paid, the fund, the cost center, and the category.
+
+#### Date of a landed Reimbursement
+
+A landed Reimbursement is dated by the day Xpendit last approved the expense, not by the date on its receipt. That day is its `expenseDate`, and its booking entry is dated on it. Xpendit states each approval as an instant, and Sintropix reads the last one as a calendar day in Santiago, so an approval at 23:30 in Santiago belongs to that day.
+
+The Link Date filters expenses by the day they were created in Xpendit, and an expense is never approved before it's created. So a landed Reimbursement never books before the Link Date, even when its receipt is older. For example, a receipt dated 14 August that someone uploads on 3 October and that Xpendit approves on 6 October passes a 1 October Link Date and books on 6 October. Its Additional Information keeps `Xpendit fecha del gasto` as `2025-08-14`.
+
+### Changes to a Reimbursement in review
+
+The Feed keeps the tool's last report on each Reimbursement it landed, in `feedReportedFacts`. A sync compares what the tool says now with that report, not with the Reimbursement. So a sync changes only the fields the tool changed:
+
+- A field the tool changed takes the tool's new value, even one you edited.
+- A field the tool didn't change keeps what the Reimbursement holds. If you set another category or Receipt Kind on a Reimbursement in **Por revisar**, your edit stands until the tool changes that field.
+
+The fields the tool reports are `expenseDate`, `currency`, `amount`, `receiptCurrency`, `receiptAmount`, `category`, `merchantTaxId`, `documentNumber`, and `receiptKind`. A payable Invoice of the merchant and document number that lands later turns the Receipt Kind into `invoice` on the next sync.
+
+### Feed Divergence
+
+A sync never rewrites a booked or excluded Reimbursement. When the tool changes a field that the Reimbursement holds differently, or withdraws the expense of a booked one, the sync records it in the Reimbursement's `feedDivergence`:
+
+```json
+{
+  "feedDivergence": {
+    "detectedAt": "2026-11-29T15:45:12.000Z",
+    "withdrawn": false,
+    "fields": [
+      { "field": "amount", "landed": "116400", "reported": "120000" }
+    ],
+    "dismissedAt": null
+  }
+}
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `detectedAt` | ISO 8601 timestamp | When a sync found it. |
+| `withdrawn` | boolean | `true` when the tool withdrew the expense after it was booked. A withdrawal names no field. |
+| `fields` | array | Each field that differs, as `{ field, landed, reported }`. `field` is one of `expenseDate`, `currency`, `amount`, `receiptCurrency`, `receiptAmount`, `category`, `merchantTaxId`, or `documentNumber`. `landed` is what Sintropix holds and `reported` what the tool says, both as text or `null`: an amount in minor units, a date as `YYYY-MM-DD`, a category by its name. |
+| `dismissedAt` | ISO 8601 timestamp \| null | When someone [dismissed](/api-reference/reimbursements#post-/reimbursements/reimbursementid/dismiss-divergence) it. `null` while it stands. |
+
+The divergence clears on its own when the tool matches the Reimbursement again. Review each one, and correct the books yourself when the Reimbursement no longer matches the expense, for example by reversing the booking of a withdrawn expense. Then [dismiss it](/api-reference/reimbursements#post-/reimbursements/reimbursementid/dismiss-divergence). A dismissed divergence stays dismissed on later syncs until the tool says something new.
+
+In the app, the Reimbursements list shows **Cambió en el origen** on such a Reimbursement, or **Retirado en el origen** for a withdrawal. Its side panel shows a banner with the value **En Sintropix** and the value **En el origen** of each field. Click **Descartar aviso** to dismiss it.
+
+### Reimbursement categories from Xpendit
+
+The sync gives each Xpendit category a [Reimbursement Category](/api-reference/reimbursements#reimbursement-categories) of the Entity:
+
+1. The category the Feed created for it on an earlier sync, even if you renamed it.
+2. Else the Entity's own category with the same name. The Feed takes it over, so it still finds it once you rename it.
+3. Else a new category with that name and no expense account. Its `reimbursementFeedId` is the Feed, and its `providerCategoryId` is Xpendit's category id.
+
+If you delete a category the Feed brought, the next sync that reads an expense of it creates the category again.
+
+#### Expense accounts from Xpendit's codes
+
+In Xpendit, each category can carry an internal ID. Set it to the `code` of an expense account in the Entity's [Chart of Accounts](/api-reference/chart-of-accounts), such as `6-1-01-01-001`, and the sync assigns that account to the category:
+
+| The Entity's category | Xpendit's code | Result |
+| --- | --- | --- |
+| Has no account | The code of an expense account of the Entity (type `cost_of_goods_sold`, `operating_expense`, or `other_expense`) | The sync assigns that account to the category, and the expense books with it in the same sync |
+| Has no account | The code of an account of another type, or no account (empty, `-`, or a code the Entity doesn't have) | The category keeps no account |
+| Already has an expense account | Any code | The category keeps its account. A sync never replaces one you set |
+
+The code only fills a category with no account. Once the category has an expense account, you manage it in Sintropix: a later change of the code in Xpendit has no effect. A category you delete and the Feed creates again takes the account of its code again.
+
+An expense whose category has no expense account still lands. A `receipt` Reimbursement then waits for review with the flag `missing_account`. Assign the account to the category in **Configuración → Rendiciones**, or set one on the Reimbursement, and [book it](/api-reference/reimbursements#post-/reimbursements/reimbursementid/book).
+
+### Receipt files
+
+An Xpendit expense carries a receipt and, at times, an additional file. A sync attaches each one to the Reimbursement as an [Attachment](/api-reference/attachments), once per slot: `receipt` and `additional_receipt`. It attaches them for every approved expense it reads, so a file that failed on one sync is tried again on the next. A sync you trigger attaches at most 200 files, and a scheduled sync at most 1000. The rest are counted in `deferred` and attached on a later sync. A file that fails never fails the sync.
+
+## The run report
+
+`report` on the sync run object:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `rejected` | array | The expenses that couldn't land or change. See [Rejected expenses](#rejected-expenses). |
+| `ignored` | array | The expenses the run didn't land. See [Ignored expenses](#ignored-expenses). |
+| `files` | object | Present once the run attached the receipts: `{ attached, held, missing, deferred, failed }`. `held` counts files the Reimbursement already had, and `missing` the files the tool doesn't hold. Each entry in `failed[]` is `{ expenseId, expenseNumber, kind, reason, detail }`, where `kind` is `receipt` or `additional_receipt` and `reason` is one of `not_found`, `unavailable`, `integrity_failure`, `too_large`, or `attach_failed`. |
+
+### Ignored expenses
+
+Each entry in `report.ignored[]` is `{ expenseId, expenseNumber, reason }`, where `expenseNumber` is the expense's number in the tool, or `null`:
+
+| `reason` | Meaning |
+| --- | --- |
+| `kind_not_tracked` | A `corporate_card` expense, or another kind that never lands as a Reimbursement. |
+| `not_approved` | The tool hasn't approved the expense yet. |
+| `inactive` | The expense is deactivated in the tool. |
+| `landed_elsewhere` | The expense already landed as a Reimbursement of another Entity. |
+
+Each sync reads its whole range again, so an ignored expense lands on a later sync once its reason no longer holds, for example once Xpendit approves it.
+
+### Rejected expenses
+
+Each entry in `report.rejected[]` is `{ expenseId, expenseNumber, reason, detail, expense }`, where `expense` is the expense as the tool stated it:
+
+| `reason` | Meaning | `detail` |
+| --- | --- | --- |
+| `person_unknown` | The expense names no person. | The person's name, when present |
+| `approval_undated` | The tool states the expense as approved but names no date for its approval, so Sintropix has no date to book it on. | None |
+| `amount_off_scale` | An amount of the expense doesn't fit the decimals of its currency. | The amount |
+| `currency_unknown` | Sintropix doesn't know the expense's currency. | The currency |
+| `reimbursement_refused` | The Reimbursement refused the change in its current state. | The error code |
+
+A rejected expense writes nothing, so a later sync tries it again.
+
+## Status codes
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Success on `GET`, `DELETE`, and `POST /sync`. |
+| `201` | Reimbursement Feed created. |
+| `400` | Validation error, or missing `x-audit-actor` on a key-authenticated mutation. |
+| `404` | Entity, Reimbursement Feed (`REIMBURSEMENT_FEED_NOT_FOUND_ERROR`), or Integration (`INTEGRATION_NOT_FOUND_ERROR`) not found. A Feed of another Entity answers `404` too. |
+| `409` | See the domain errors below. On a sync, the Entity has no Rendiciones setting (`REIMBURSEMENT_SETTING_NOT_SET_ERROR`). |
+| `422` | See the domain errors below. |
+| `424` | The tool refused the sync (`REIMBURSEMENT_FEED_SYNC_PROVIDER_FAULT_ERROR`), with the tool's HTTP status in `params.status`. See [Provider refusals](/api-reference/overview#provider-refusals). |
+| `503` | The tool couldn't be reached (`REIMBURSEMENT_FEED_SYNC_PROVIDER_UNREACHABLE_ERROR`). Try again later. |
+
+## Domain error codes
+
+| Code | Status | When |
+| --- | --- | --- |
+| `REIMBURSEMENT_FEED_NOT_FOUND_ERROR` | `404` | No Reimbursement Feed of the Entity has this id. `params.reimbursementFeedId`. |
+| `REIMBURSEMENT_FEED_ALREADY_EXISTS_ERROR` | `409` | A Feed with this `id` already exists, for example on a retried `POST`. `params.reimbursementFeedId`. |
+| `REIMBURSEMENT_FEED_ENTITY_ALREADY_FED_ERROR` | `409` | The Entity already has a Reimbursement Feed. Stop it first. `params.entityId`. |
+| `REIMBURSEMENT_FEED_PROVIDER_ACCOUNT_ALREADY_FED_ERROR` | `409` | Another Feed already reads this Provider Account, in this Entity or another one. `params.integrationId` and `params.providerAccountId`. |
+| `REIMBURSEMENT_FEED_NOT_SUPPORTED_ERROR` | `422` | The Integration's Provider lands no Reimbursements. `params.integrationId`. |
+| `REIMBURSEMENT_FEED_PROVIDER_ACCOUNT_NOT_FOUND_ERROR` | `422` | The Provider doesn't list this `providerAccountId`. `params.integrationId` and `params.providerAccountId`. |
+| `REIMBURSEMENT_FEED_SYNC_CREDENTIAL_REFUSED_ERROR` | `422` | The tool refused the stored key. [Replace the API key](/api-reference/integrations#put-/integrations/integrationid/access-token). |
+| `REIMBURSEMENT_FEED_SYNC_PROVIDER_UNREACHABLE_ERROR` | `503` | The tool couldn't be reached. |
+| `REIMBURSEMENT_FEED_SYNC_PROVIDER_FAULT_ERROR` | `424` | The tool answered with an error. `params.status`. |
+| `INTEGRATION_NOT_FOUND_ERROR` | `404` | `integrationId` names no Integration of the Organization. `params.integrationId`. |
+
+A sync that fails for any of these reasons is recorded as a run with `outcome: "failure"` and its `failureCode`.

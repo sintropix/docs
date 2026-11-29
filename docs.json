@@ -83,6 +83,7 @@
                 "pages": [
                   "api-reference/sources",
                   "api-reference/source-feeds",
+                  "api-reference/reimbursement-feeds",
                   "api-reference/integrations",
                   "api-reference/sii",
                   "api-reference/agent-channels"
@@ -188,6 +189,7 @@
                 "pages": [
                   "api-reference/sources",
                   "api-reference/source-feeds",
+                  "api-reference/reimbursement-feeds",
                   "api-reference/integrations",
                   "api-reference/sii",
                   "api-reference/agent-channels"

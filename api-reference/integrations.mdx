@@ -15,7 +15,7 @@ What an Integration can feed depends on its kind:
 | `sii_mirror` | Up to two [Sources](/api-reference/sources), through [Source Feeds](/api-reference/source-feeds): one for DTEs (`dte`) and one for boletas de honorarios (`honorarium`) |
 | `bsale`, `wasabil` | A [Source](/api-reference/sources), through a [Source Feed](/api-reference/source-feeds) of DTEs (`dte`) |
 | `fintoc`, `plaid`, `global66`, `cardda`, `dlocal`, `mercadopago`, `polar`, `stripe`, `brex`, `rho`, `santander_br` | One or more [Bank Accounts](/api-reference/bank-accounts), through [bank feeds](/api-reference/bank-feeds) |
-| `xpendit` | A [Source](/api-reference/sources) for each of its Subsidiaries, through a [Source Feed](/api-reference/source-feeds#expense-feeds) of expenses (`expense`). Each sync lands the expenses Xpendit approved as approved [Reimbursements](/api-reference/reimbursements). You can also [read its expenses](#read-what-xpendit-holds) on demand |
+| `xpendit` | The [Reimbursements](/api-reference/reimbursements) of an Entity for each of its Subsidiaries, through a [Reimbursement Feed](/api-reference/reimbursement-feeds). Each sync lands the expenses Xpendit approved as approved Reimbursements and keeps the ones in review up to date. You can also [read its expenses](#read-what-xpendit-holds) on demand |
 | `buk` | The payroll of each Empresa you link to an Entity, as one [Ledger Entry](/api-reference/ledger-entries) per month. See [Centralize payroll from Buk](#centralize-payroll-from-buk) |
 | `mercadolibre`, `notion` | Nothing yet |
 | `gmail`, `outlook`, `mailbox` | Nothing. You search and read their email on demand instead. See [Read email](#read-email) |
@@ -41,7 +41,7 @@ The `google_drive` kind connects one Google Sheet that you pick in Google's file
 
 The `metabase` kind connects a [Metabase Cloud](https://www.metabase.com/cloud) site with an API key. You choose which of its questions Erwin and the assistants you connect to the MCP server can read, and Sintropix runs a question in Metabase each time someone reads it. It never changes anything in Metabase. See [Metabase](#metabase).
 
-The `xpendit` kind connects the enterprise of an Xpendit account, the expense tool, with its API key. You can read the expenses and funds of each of its Subsidiaries, and route each Subsidiary to a Source of an Entity. See [Xpendit](#xpendit).
+The `xpendit` kind connects the enterprise of an Xpendit account, the expense tool, with its API key. You can read the expenses and funds of each of its Subsidiaries, and route each Subsidiary to the Reimbursements of an Entity. See [Xpendit](#xpendit).
 
 The `stripe` kind connects a [Stripe](https://stripe.com) account through OAuth, by installing the Sintropix Stripe App in that account with read-only access. It can feed a Bank Account with each currency of the account's Stripe payments balance. See [Stripe](#stripe) and [Bank Feeds](/api-reference/bank-feeds).
 
@@ -107,8 +107,10 @@ The access token is stored encrypted and is never returned on any read.
 | `accountName` | string \| null | For `stripe`, the business name of the Stripe account, or its Dashboard name when it has no business name, as read at connect. It can be `null` for a Stripe account that states neither. For `notion`, the name of the Notion workspace. For `google_drive`, the title of the Sheet when it was connected. `null` for every other kind. |
 | `country` | string \| null | For `stripe`, the country of the Stripe account, as an ISO 3166-1 alpha-2 code such as `US`, read at connect. `null` for every other kind. |
 | `defaultCurrency` | string \| null | For `stripe`, the default currency of the Stripe account, as an uppercase ISO 4217 code such as `USD`, read at connect. `null` for every other kind. |
-| `feedableFamilies` | array | The [Document Families](/api-reference/source-feeds#document-families) this Integration's provider can feed: `["dte", "honorarium"]` for `sii_mirror`, `["dte"]` for `bsale` and `wasabil`, `["expense"]` for `xpendit`. Empty for every kind that feeds no documents. |
+| `feedableFamilies` | array | The [Document Families](/api-reference/source-feeds#document-families) this Integration's provider can feed: `["dte", "honorarium"]` for `sii_mirror` and `["dte"]` for `bsale` and `wasabil`. Empty for every kind that feeds no documents, `xpendit` included. |
 | `sourceFeeds` | array | The Source Feeds that read through this Integration, in the shape documented on [Source Feeds](/api-reference/source-feeds). Each Entity holds at most one Feed per family. Empty when the Integration feeds no Source. |
+| `feedsReimbursements` | boolean | `true` when the Integration's provider lands [Reimbursements](/api-reference/reimbursements) through a [Reimbursement Feed](/api-reference/reimbursement-feeds). Today only `xpendit`. |
+| `reimbursementFeeds` | array | The Reimbursement Feeds that read through this Integration, each with its `lastSyncRun`, in the shape documented on [Reimbursement Feeds](/api-reference/reimbursement-feeds#the-reimbursement-feed-object). Empty when it feeds no Entity's Reimbursements. |
 | `fedBankAccounts` | array | `{ id, name, entityId }` of each Bank Account this Integration feeds, in any Entity, in name order. Empty when it feeds none. |
 | `routedEntities` | array | `{ id, name }` of each Entity the Integration's feeds reach, in name order. Empty while no feed routes it. |
 | `basisId` | uuid \| null | For `google_sheets`, the [Basis](/api-reference/bases) the export reads for the Entity that keeps it. `null` for every other kind, when no Basis was picked, and on a `group` export, which reads no Basis. [Change it](#put-/integrations/integrationid/basis) at any time. |
@@ -189,6 +191,8 @@ curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/integ
   "mode": null,
   "feedableFamilies": ["dte"],
   "sourceFeeds": [],
+  "feedsReimbursements": false,
+  "reimbursementFeeds": [],
   "fedBankAccounts": [],
   "routedEntities": [],
   "basisId": null,
@@ -1663,7 +1667,7 @@ An `xpendit` Integration connects one Xpendit enterprise with its API key. Sintr
 With an Xpendit Integration you can:
 
 - [Read what Xpendit holds](#read-what-xpendit-holds): each Subsidiary's recent expenses and its open funds.
-- Route each Subsidiary to a [Source](/api-reference/sources) of an Entity, with an [expense Feed](/api-reference/source-feeds#expense-feeds). Each [sync](/api-reference/source-feeds#sync-an-expense-feed) lands the expenses Xpendit approved as approved [Reimbursements](/api-reference/reimbursements), with their receipts attached. Each one books itself when nothing needs review.
+- Route each Subsidiary to the [Reimbursements](/api-reference/reimbursements) of an Entity, with a [Reimbursement Feed](/api-reference/reimbursement-feeds). Each [sync](/api-reference/reimbursement-feeds#what-a-sync-does-with-each-expense) lands the expenses Xpendit approved as approved Reimbursements, with their receipts attached, and each one books itself when nothing needs review. A later sync updates the Reimbursements still in review, excludes the ones Xpendit withdrew, and flags a change to a booked one as a [Feed Divergence](/api-reference/reimbursement-feeds#feed-divergence).
 
 ### Connect Xpendit
 
@@ -1831,7 +1835,7 @@ A key that Xpendit no longer accepts answers `422` with `INTEGRATION_PROVIDER_UN
 
 `GET /api/organizations/:organizationId/integrations/:integrationId/provider-accounts`
 
-List the Provider Accounts of an Integration: for Xpendit, the Subsidiaries of the enterprise; for Buk, the Empresas the key reaches; for Notion, the databases the grant reaches. Sintropix reads them from the Provider on every request. Use an `id` as the `providerAccountId` of an [expense Feed](/api-reference/source-feeds#expense-feeds). Any member of the Organization can list them.
+List the Provider Accounts of an Integration: for Xpendit, the Subsidiaries of the enterprise; for Buk, the Empresas the key reaches; for Notion, the databases the grant reaches. Sintropix reads them from the Provider on every request. Use an Xpendit `id` as the `providerAccountId` of a [Reimbursement Feed](/api-reference/reimbursement-feeds#post-/reimbursement-feeds). Any member of the Organization can list them.
 
 **Response:** an array of `{ id, name, taxId }`, where `id` is the account's id at the Provider, as a string. `taxId` is the RUT of a Buk Empresa, as Buk states it, and `null` for Xpendit and Notion.
 
@@ -1851,7 +1855,7 @@ curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/integrations/
 
 ### Disconnect Xpendit
 
-[`DELETE /integrations/:integrationId`](#delete-/integrations/integrationid) removes the stored key and every expense Feed of the Integration. The Sources stay. Xpendit holds nothing of Sintropix to revoke.
+[`DELETE /integrations/:integrationId`](#delete-/integrations/integrationid) removes the stored key and stops every [Reimbursement Feed](/api-reference/reimbursement-feeds) of the Integration. The Reimbursements and categories they landed stay. Xpendit holds nothing of Sintropix to revoke.
 
 ## Buk
 

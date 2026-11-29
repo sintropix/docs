@@ -6,7 +6,7 @@ description: "Configure, sync, edit, and delete Source Feeds: the recurring pull
 
 import AppLink from "/snippets/app-link.mdx"
 
-A Source Feed is a recurring pull configured against a [Source](/api-reference/sources). It carries the link date (the start of the window Sintropix imports), the [Integration](/api-reference/integrations) it fetches through, and the [Document Family](#document-families) it lands. Syncing a Feed lands new documents into its Source and keeps the [Standing and Tax Period](#standing-and-tax-period) of the documents it already landed up to date with the SII. Sintropix syncs every Feed on its own every 4 hours, and you can also [sync a Feed on demand](#post-/source-feeds/sourcefeedid/sync). A Feed of a `wasabil` Integration also syncs about a minute after Wasabil tells Sintropix it holds a new or changed document. See [Wasabil syncs](#wasabil-syncs). An [expense Feed](#expense-feeds) lands the expenses its tool approved as approved Reimbursements.
+A Source Feed is a recurring pull configured against a [Source](/api-reference/sources). It carries the link date (the start of the window Sintropix imports), the [Integration](/api-reference/integrations) it fetches through, and the [Document Family](#document-families) it lands. Syncing a Feed lands new documents into its Source and keeps the [Standing and Tax Period](#standing-and-tax-period) of the documents it already landed up to date with the SII. Sintropix syncs every Feed on its own every 4 hours, and you can also [sync a Feed on demand](#post-/source-feeds/sourcefeedid/sync). A Feed of a `wasabil` Integration also syncs about a minute after Wasabil tells Sintropix it holds a new or changed document. See [Wasabil syncs](#wasabil-syncs). To land the expenses of an expense tool such as Xpendit as Reimbursements, use a [Reimbursement Feed](/api-reference/reimbursement-feeds) instead.
 
 <AppLink
   url="https://app.sintropix.com/{entityId}/settings/sources"
@@ -21,7 +21,6 @@ Every Feed lands one **Document Family**:
 | --- | --- | --- |
 | `dte` | DTEs: facturas, notas de crédito, boletas, and the other documents of the RCV. | `sii_mirror`, `bsale`, `wasabil` |
 | `honorarium` | Boletas de honorarios: the BHE the Entity receives and the BTE it issues. See [Honorarium Feeds](#honorarium-feeds). | `sii_mirror` |
-| `expense` | [Reimbursements](/api-reference/reimbursements): the expenses people of the Entity report in an expense tool. See [Expense Feeds](#expense-feeds). | `xpendit` |
 
 An Entity holds at most one Feed of each family, and a Source holds at most one Feed. Two providers of one family describe the same documents, so a second Feed of a family would land them twice. An [Integration](/api-reference/integrations) lists the families its provider can feed in `feedableFamilies`.
 
@@ -38,8 +37,7 @@ Every route on this page returns Feeds in this shape.
 | `organizationId` | uuid | The Organization of the Entity and the Integration. |
 | `sourceId` | uuid | The Source the Feed fills. |
 | `integrationId` | uuid | The Integration the Feed reads through. |
-| `family` | `dte` \| `honorarium` \| `expense` | The [Document Family](#document-families) the Feed lands. |
-| `providerAccountId` | string \| null | For an `expense` Feed, the [Provider Account](#expense-feeds) it reads, such as an Xpendit Subsidiary. `null` for every other family. |
+| `family` | `dte` \| `honorarium` | The [Document Family](#document-families) the Feed lands. |
 | `feedStartDate` | string (`YYYY-MM-DD`) | The link date: the earliest emission date the Feed imports, on the provider's calendar. |
 | `lastSyncedAt` | ISO 8601 timestamp \| null | When the Feed last completed a successful sync. `null` until the first success. |
 | `sourceName` | string | Name of the parent Source. |
@@ -61,7 +59,7 @@ Every route on this page returns Feeds in this shape.
 | `awaitingCount` | integer | Documents the provider counts but does not list yet, so a later sync lands them. Today only `sii_mirror` boletas; see [SII Mirror boletas](#sii-mirror-boletas). |
 | `outcome` | `success` \| `failure` \| `preview` | `preview` when the run was requested with `preview: true`. |
 | `failureCode` | string \| null | Error code when `outcome` is `failure` and the failure was a coded rejection. |
-| `report` | object | `{ tieOutLines, rejected, ignored?, unreadPeriods?, failedTaxPeriodReads?, divergences, updates, tieOutMismatch?, files? }`. `tieOutLines[]` reconcile counts per range (`{ range: { dteTypeCode, taxPeriod, direction: "issued" \| "received" \| null, providerRef, month? }, tracked, count, landed, skipped, ignored, rejected, awaiting }`), where `landed + skipped + ignored + rejected + awaiting` equals `count`. `range.month` (`YYYY-MM`) is present on the tie-out lines of an [expense Feed](#sync-an-expense-feed), one per month of creation. `rejected[]` list refused documents (`{ externalRef, dteTypeCode, folio, reason, detail, document }`, where `reason` is one of `sii_rejected`, `client_rut_missing`, `client_rut_invalid`, `total_off_scale`, `currency_unknown`, `document_invalid`, `currency_mismatch`, `expense_approval_undated`, or `person_unknown`). An expense Feed's rejections have `dteTypeCode: null` and the expense number as `folio`. `ignored[]` lists the documents the run ignored, each with its reason; see [Ignored documents](#ignored-documents). `unreadPeriods[]` lists the past months of an SII book the mirror hasn't read yet (`{ taxPeriod, direction }`, where `taxPeriod` is `YYYY-MM` and `direction` is `issued` or `received`); see [Unread months](#unread-months). It is absent on runs recorded before Sintropix listed unread months. `failedTaxPeriodReads[]` lists the months (`YYYY-MM`) of the SII purchase register that the SII mirror failed to answer when the sync looked up the Tax Period and Standing of a Feed's purchases; see [Wasabil Tax Period and Standing](#wasabil-tax-period-and-standing). It is present only when at least one month failed. `divergences[]` list landed documents whose provider copy changed and that the sync left as they are (`{ dteId, externalRef, dteTypeCode, folio, fields: [{ field, landed, provider }] }`, where `field` is one of `total`, `netAmount`, `exemptAmount`, `taxAmount`, `withheldIvaAmount`, `currency`, `issueDate`, `receiverRut`, or `receiverName`). `updates[]` list landed documents whose Standing or Tax Period the sync wrote, in the same shape, where `field` is `standing` or `taxPeriod`, `landed` is the value before, and `provider` the value after; see [Standing and Tax Period](#standing-and-tax-period). `expenseDivergences[]` is present only on an expense Feed's run and lists landed expenses that changed in the tool; see [Changed expenses](#changed-expenses). `tieOutMismatch` is present only when the provider's stated count and the count read disagree. `files` is present only when the Integration's provider carries document files (`sii_mirror` and `xpendit`); see [File attachments](#file-attachments). |
+| `report` | object | `{ tieOutLines, rejected, ignored?, unreadPeriods?, failedTaxPeriodReads?, divergences, updates, tieOutMismatch?, files? }`. `tieOutLines[]` reconcile counts per range (`{ range: { dteTypeCode, taxPeriod, direction: "issued" \| "received" \| null, providerRef }, tracked, count, landed, skipped, ignored, rejected, awaiting }`), where `landed + skipped + ignored + rejected + awaiting` equals `count`. `rejected[]` list refused documents (`{ externalRef, dteTypeCode, folio, reason, detail, document }`, where `reason` is one of `sii_rejected`, `client_rut_missing`, `client_rut_invalid`, `total_off_scale`, `currency_unknown`, or `document_invalid`). `ignored[]` lists the documents the run ignored, each with its reason; see [Ignored documents](#ignored-documents). `unreadPeriods[]` lists the past months of an SII book the mirror hasn't read yet (`{ taxPeriod, direction }`, where `taxPeriod` is `YYYY-MM` and `direction` is `issued` or `received`); see [Unread months](#unread-months). It is absent on runs recorded before Sintropix listed unread months. `failedTaxPeriodReads[]` lists the months (`YYYY-MM`) of the SII purchase register that the SII mirror failed to answer when the sync looked up the Tax Period and Standing of a Feed's purchases; see [Wasabil Tax Period and Standing](#wasabil-tax-period-and-standing). It is present only when at least one month failed. `divergences[]` list landed documents whose provider copy changed and that the sync left as they are (`{ dteId, externalRef, dteTypeCode, folio, fields: [{ field, landed, provider }] }`, where `field` is one of `total`, `netAmount`, `exemptAmount`, `taxAmount`, `withheldIvaAmount`, `currency`, `issueDate`, `receiverRut`, or `receiverName`). `updates[]` list landed documents whose Standing or Tax Period the sync wrote, in the same shape, where `field` is `standing` or `taxPeriod`, `landed` is the value before, and `provider` the value after; see [Standing and Tax Period](#standing-and-tax-period). `tieOutMismatch` is present only when the provider's stated count and the count read disagree. `files` is present only when the Integration's provider carries document files (`sii_mirror`); see [File attachments](#file-attachments). |
 | `occurredAt` | ISO 8601 timestamp | When the run settled. |
 
 ## GET `/source-feeds`
@@ -80,8 +78,7 @@ Create a Source Feed. The body names the Source to fill, either an existing one 
 | --- | --- | --- | --- |
 | `id` | uuid | Yes | Client-generated id. Retrying the same `POST` with the same id is rejected instead of creating a duplicate. |
 | `integrationId` | uuid | Yes | The Integration to read through: any Integration of the Entity's Organization. Another Organization's answers `404` with `INTEGRATION_NOT_FOUND_ERROR`. |
-| `family` | `dte` \| `honorarium` \| `expense` | Yes | The [Document Family](#document-families) to land. It must be one of the Integration's `feedableFamilies`. |
-| `providerAccountId` | string | For `expense` only | The id of the [Provider Account](#expense-feeds) to read, from [`GET /integrations/:integrationId/provider-accounts`](/api-reference/integrations#get-/integrations/integrationid/provider-accounts). Required when `family` is `expense`: without it, the request answers `400`. Other families read the whole external account and take none. |
+| `family` | `dte` \| `honorarium` | Yes | The [Document Family](#document-families) to land. It must be one of the Integration's `feedableFamilies`. |
 | `feedStartDate` | string (`YYYY-MM-DD`) | Yes | The link date: the earliest emission date to import. |
 | `source` | object | Yes | Exactly one of `{ "sourceId": "<uuid>" }` (an existing Source) or `{ "sourceName": "<name>" }` (create a Source with that name). A body carrying both keys is rejected. |
 
@@ -97,8 +94,6 @@ Create a Source Feed. The body names the Source to fill, either an existing one 
 | `SOURCE_FEED_ALREADY_EXISTS_ERROR` | `409` | A Feed with this `id` already exists, for example on a retried `POST`. `params: { sourceFeedId }`. |
 | `SOURCE_NOT_FOUND_ERROR` | `404` | `source.sourceId` names no Source of the Entity. `params: { sourceId }`. |
 | `SOURCE_NAME_ALREADY_EXISTS_ERROR` | `409` | `source.sourceName` is already the name of a Source of the Entity. `params: { name }`. |
-| `SOURCE_FEED_PROVIDER_ACCOUNT_NOT_FOUND_ERROR` | `422` | The Provider doesn't list this `providerAccountId`. `params: { integrationId, providerAccountId }`. |
-| `SOURCE_FEED_PROVIDER_ACCOUNT_ALREADY_FED_ERROR` | `409` | Another Feed already reads this Provider Account, in this Entity or another one. `params: { integrationId, providerAccountId }`. |
 
 ```bash
 curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/source-feeds" \
@@ -116,7 +111,7 @@ curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/source-feeds" \
 
 ## POST `/source-feeds/:sourceFeedId/sync`
 
-Trigger an on-demand sync of a Source Feed. The response reports how many documents were landed, updated, or skipped. For an `expense` Feed, see [Sync an expense Feed](#sync-an-expense-feed).
+Trigger an on-demand sync of a Source Feed. The response reports how many documents were landed, updated, or skipped.
 
 **Body**
 
@@ -145,7 +140,6 @@ curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/source-feeds/$FE
     "organizationId": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
     "integrationId": "d3e4f5a6-b7c8-4d9e-8f0a-1b2c3d4e5f6a",
     "family": "dte",
-    "providerAccountId": null,
     "feedStartDate": "2025-01-01",
     "lastSyncedAt": "2025-12-31T14:02:11.000Z",
     "sourceName": "Bsale",
@@ -267,7 +261,6 @@ A sync reads the documents dated from the Feed's link date on. How far past the 
 | --- | --- |
 | `bsale`, `wasabil` | One month after the day the sync runs, on the Chilean calendar. This holds for Bsale sales and the Bsale purchase book alike. |
 | `sii_mirror` | The end of the current month. The sync reads whole months of the SII registers, up to the current one. See [The current month](#the-current-month). |
-| `xpendit` | The day the sync runs. See [Sync an expense Feed](#sync-an-expense-feed). |
 
 A document dated after the day the sync runs lands like any other. For example, a BHE issued on 28 October and dated 31 October lands on the next sync. A Bsale or Wasabil document dated more than a month ahead lands on the first sync within a month of its date. The run's `sweptTo` stays the day the sync ran.
 
@@ -281,12 +274,12 @@ Each entry in `report.ignored[]`:
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `externalRef` | string | The document's provider-side id. For an expense, its id at Xpendit. |
-| `dteTypeCode` | string \| null | SII document type code. `null` when the provider states no type, and for an expense. |
-| `folio` | integer \| null | Document folio, or the expense number for an expense. |
-| `issueDate` | string (`YYYY-MM-DD`) \| null | The document's issue date, or the expense's date. |
-| `counterpartyRut` | string \| null | RUT of the document's counterparty, or of the person who reported the expense. |
-| `counterpartyName` | string \| null | Name of the counterparty, or of the person who reported the expense. |
+| `externalRef` | string | The document's provider-side id. |
+| `dteTypeCode` | string \| null | SII document type code. `null` when the provider states no type. |
+| `folio` | integer \| null | Document folio. |
+| `issueDate` | string (`YYYY-MM-DD`) \| null | The document's issue date. |
+| `counterpartyRut` | string \| null | RUT of the document's counterparty. |
+| `counterpartyName` | string \| null | Name of the counterparty. |
 | `reason` | enum | Why the document didn't land. See below. |
 
 | `reason` | Meaning |
@@ -295,10 +288,8 @@ Each entry in `report.ignored[]`:
 | `type_not_tracked` | The Feed lands no document of this type. |
 | `direction_mismatch` | The provider listed the document in the book of the other side: issued instead of received, or the reverse. |
 | `issued_before_link_date` | The document is dated before the Feed's link date. See [The sync window](#the-sync-window). |
-| `expense_not_approved` | Xpendit hasn't approved the expense yet. Only on an [expense Feed](#sync-an-expense-feed). |
-| `expense_kind_not_tracked` | The expense is a `corporate_card` expense, or another kind the Feed doesn't land. Only on an [expense Feed](#sync-an-expense-feed). |
 
-Each sync reads its whole range again, so an ignored document lands on a later sync once its reason no longer holds, for example once Xpendit approves the expense.
+Each sync reads its whole range again, so an ignored document lands on a later sync once its reason no longer holds.
 
 `report.ignored` is absent on runs recorded before Sintropix listed ignored documents. Those runs state only `ignoredCount` and the tie-out line counts.
 
@@ -318,7 +309,7 @@ Each sync reads its whole range again, so an ignored document lands on a later s
 }
 ```
 
-In the app, the run detail shows **Documentos ignorados**. It lists each ignored document with its type, folio, issue date, counterparty, and the reason in words, and you can copy the RUT. For an expense Feed, it shows the expense's date and person instead. A run recorded before the list existed shows no such section.
+In the app, the run detail shows **Documentos ignorados**. It lists each ignored document with its type, folio, issue date, counterparty, and the reason in words, and you can copy the RUT. A run recorded before the list existed shows no such section.
 
 ## Standing and Tax Period
 
@@ -475,7 +466,6 @@ The providers that carry files today:
 | `sii_mirror` | All issued and received DTEs, except boletas (`39`, `41`), which the SII lists with no files. The SII serves these files only to the legal representative, so add the [legal representative's Clave](/api-reference/integrations#the-legal-representative’s-clave) to the Integration. A [Honorarium Feed](#honorarium-feeds) attaches the PDF of each BHE and BTE. |
 | `bsale` | Sales documents. Purchases keep their PDF and XML as evidence lines on the Source Feed, because the Bsale purchase `urlPdf` answers HTML rather than a PDF. |
 | `wasabil` | Issued and received documents. |
-| `xpendit` | Each expense's receipt and its additional file, when it has one. See [Expense files](#expense-files). |
 
 Other Integration kinds (for example `mercadopago`, `mercadolibre`) report no files and this section does not apply.
 
@@ -506,9 +496,9 @@ Each entry in `failed[]`:
 | Field | Type | Description |
 | --- | --- | --- |
 | `externalRef` | string | The document's provider-side id. |
-| `dteTypeCode` | string \| null | SII document type code. `null` for an expense file. |
-| `folio` | integer \| null | Document folio, or the expense number for an expense file. |
-| `kind` | `pdf` \| `xml` \| `receipt` \| `additional_receipt` | Which file failed. `receipt` and `additional_receipt` are the files of an expense. |
+| `dteTypeCode` | string \| null | SII document type code. |
+| `folio` | integer \| null | Document folio. |
+| `kind` | `pdf` \| `xml` | Which file failed. |
 | `reason` | enum | One of `not_found`, `unavailable`, `integrity_failure`, `too_large`, `attach_failed`. |
 | `detail` | string | Operator-facing error code. |
 
@@ -539,134 +529,6 @@ Each entry in `failed[]`:
 }
 ```
 
-## Expense Feeds
-
-An `expense` Feed routes one **Provider Account** of an expense tool to a Source of an Entity. Any Source of the Entity can take it. A Provider Account is one account inside the external account of an Integration. Today only [Xpendit](/api-reference/integrations#xpendit) feeds expenses, and its Provider Accounts are the Subsidiaries of the enterprise.
-
-The routing rules:
-
-- **One Provider Account feeds one Entity.** A Subsidiary that another Feed already reads answers `409` with `SOURCE_FEED_PROVIDER_ACCOUNT_ALREADY_FED_ERROR`.
-- **An Entity holds one `expense` Feed**, like every other family. A second one answers `409` with `SOURCE_FEED_FAMILY_ALREADY_FED_ERROR`.
-- **The Provider lists the account.** List the Provider Accounts with [`GET /integrations/:integrationId/provider-accounts`](/api-reference/integrations#get-/integrations/integrationid/provider-accounts). An id the Provider doesn't list answers `422` with `SOURCE_FEED_PROVIDER_ACCOUNT_NOT_FOUND_ERROR`.
-
-In the app, open the Xpendit Integration's panel. Its feed step shows one row per Subsidiary that no Feed reads yet. For each one, pick a Source, or create one, and its Link Date. A routed Subsidiary shows **Rendiciones**, the **Cuenta del proveedor**, the Source, and the Link Date, with **Sincronizar** and **Vista previa**.
-
-```bash
-curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/source-feeds" \
-  -H "x-api-key: $SINTROPIX_API_KEY" \
-  -H "x-audit-actor: my-agent" \
-  -H "x-audit-reason: Route the Acme Chile subsidiary to the Xpendit Source" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
-    "integrationId": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
-    "family": "expense",
-    "providerAccountId": "4821",
-    "feedStartDate": "2026-10-01",
-    "source": { "sourceName": "Rendiciones Xpendit" }
-  }'
-```
-
-### Sync an expense Feed
-
-A sync of an `expense` Feed lands each expense the tool approved as an approved [Reimbursement](/api-reference/reimbursements). The Reimbursement books itself when no [review flag](/api-reference/reimbursements#review-flags) stands, and otherwise waits in **Por revisar**. Sintropix syncs it every 4 hours with the other Feeds, and you can [sync it on demand](#post-/source-feeds/sourcefeedid/sync). In the app, click **Sincronizar** or **Vista previa** on the Subsidiary's line in the Integration's panel.
-
-Before the first sync, set the Entity's [Rendiciones setting](/api-reference/reimbursements#before-you-create-reimbursements), which names its **Rendición por pagar** account. Without the setting, the sync fails with `409` and `REIMBURSEMENT_SETTING_NOT_SET_ERROR` and lands nothing. The Feed doesn't need the Approver: Xpendit already approved the expense.
-
-**What a sync reads.** It reads the expenses created in each month from the Link Date to today, one month at a time. Each month is a tie-out line with `range.month` set, and its `count` is the number of expenses Xpendit states for that month.
-
-**What lands.** An expense lands when Xpendit's `state` is `approved`, `accounted`, or `paid`, and its `expenseType` is `reimbursement`, `one_time_fund`, or `recurrent_fund`. Every other expense counts as `ignored` and is listed in `report.ignored`: a `corporate_card` or `other` expense with `expense_kind_not_tracked`, whether Xpendit approved it or not, and any other expense Xpendit hasn't approved with `expense_not_approved`. See [Ignored documents](#ignored-documents). An expense whose Reimbursement already exists counts as `skipped`.
-
-Each landed Reimbursement gets these values:
-
-| Reimbursement field | Value |
-| --- | --- |
-| `id` | The expense's id at Xpendit, so a later sync finds it. |
-| `partnerId` | The person who reported the expense. Sintropix finds or creates the Partner by the person's RUT, in any format. A person with no valid RUT is found or created by name. |
-| `expenseDate` | The day of Xpendit's last approval of the expense, on Santiago's calendar. The receipt's own date goes to the Additional Information. See [Date of a landed Reimbursement](#date-of-a-landed-reimbursement). |
-| `currency`, `amount` | The Entity's functional currency, and the amount the Subsidiary reimburses in it. |
-| `memo` | The merchant and the description, such as `COPEC · Combustible visita cliente`. Without either, the category's name. |
-| `receiptKind` | `invoice` when the Entity holds a DTE of type `33` or `34` with the merchant's RUT and folio, or when Xpendit names the document a factura and states a valid merchant RUT and a numeric folio. `receipt` otherwise. |
-| `merchantName`, `merchantTaxId`, `documentNumber` | The merchant's name, its tax id, and the receipt's folio, as Xpendit states them. A tax id that reads as a RUT is stored in its canonical form. Each is `null` when Xpendit states none. |
-| `categoryId` | The Entity's category for the expense's Xpendit category. See [Categories](#reimbursement-categories-from-xpendit). |
-
-The Reimbursement books like any other: see [What booking posts](/api-reference/reimbursements#what-booking-posts). An `invoice` Reimbursement books once the supplier's Invoice of that RUT and folio is in the books and booked. It carries what Xpendit states of the expense as Additional Information: the expense number, the date of the receipt (`Xpendit fecha del gasto`), the merchant and its RUT, the folio, the document type, the amount paid, the fund, the cost center, and the category.
-
-#### Date of a landed Reimbursement
-
-A landed Reimbursement is dated by the day Xpendit last approved the expense, not by the date on its receipt. That day is its `expenseDate`, and its booking entry is dated on it. Xpendit states each approval as an instant, and Sintropix reads the last one as a calendar day in Santiago, so an approval at 23:30 in Santiago belongs to that day.
-
-The Link Date filters expenses by the day they were created in Xpendit, and an expense is never approved before it's created. So a landed Reimbursement never books before the Link Date, even when its receipt is older. For example, a receipt dated 14 August that someone uploads on 3 October and that Xpendit approves on 6 October passes a 1 October Link Date and books on 6 October. Its Additional Information keeps `Xpendit fecha del gasto` as `2025-08-14`.
-
-In `report.ignored`, an ignored expense still shows the date of its receipt.
-
-**What a sync refuses.** An expense that can't land counts as `rejected` and is listed in `report.rejected` with one of these reasons:
-
-| `reason` | Meaning | `detail` |
-| --- | --- | --- |
-| `currency_mismatch` | The expense isn't in the Entity's functional currency. | The expense's currency |
-| `total_off_scale` | The amount is zero, negative, or doesn't fit the currency. | The amount |
-| `person_unknown` | The expense names no person. | The person's name, when present |
-| `expense_approval_undated` | Xpendit states the expense as approved but names no date for its approval, so Sintropix has no date to book it on. The app shows: "La herramienta no indica cuándo se aprobó el gasto, y la rendición se registra en esa fecha." | None |
-| `document_invalid` | Creating the Reimbursement failed. | The error code |
-
-A rejected expense isn't stored, so a later sync tries it again.
-
-#### Reimbursement categories from Xpendit
-
-The sync gives each Xpendit category a [Reimbursement Category](/api-reference/reimbursements#reimbursement-categories) of the Entity:
-
-1. The category the Feed created for it on an earlier sync, even if you renamed it.
-2. Else the Entity's own category with the same name. The Feed takes it over, so it still finds it once you rename it.
-3. Else a new category with that name and no expense account. Its `sourceFeedId` is the Feed, and its `providerCategoryId` is Xpendit's category id.
-
-If you delete a category the Feed brought, the next sync that reads an expense of it creates the category again.
-
-##### Expense accounts from Xpendit's codes
-
-In Xpendit, each category can carry an internal ID. Set it to the `code` of an expense account in the Entity's [Chart of Accounts](/api-reference/chart-of-accounts), such as `6-1-01-01-001`, and the sync assigns that account to the category:
-
-| The Entity's category | Xpendit's code | Result |
-| --- | --- | --- |
-| Has no account | The code of an expense account of the Entity (type `cost_of_goods_sold`, `operating_expense`, or `other_expense`) | The sync assigns that account to the category, and the expense books with it in the same sync |
-| Has no account | The code of an account of another type, or no account (empty, `-`, or a code the Entity doesn't have) | The category keeps no account |
-| Already has an expense account | Any code | The category keeps its account. A sync never replaces one you set |
-
-The code only fills a category with no account. Once the category has an expense account, you manage it in Sintropix: a later change of the code in Xpendit has no effect. A category you delete and the Feed creates again takes the account of its code again.
-
-An expense whose category has no expense account still lands. A `receipt` Reimbursement then waits for review with the flag `missing_account`. Assign the account to the category in **Configuración → Rendiciones**, or set one on the Reimbursement, and [book it](/api-reference/reimbursements#post-/reimbursements/reimbursementid/book).
-
-#### Changed expenses
-
-A sync never rewrites a Reimbursement it already landed. When the `amount` of a landed expense or the day of its last approval changes in Xpendit, the expense counts as `skipped` and appears in `report.expenseDivergences`. Its `field` is `amount` or `expenseDate`, where `expenseDate` compares the landed date with the day of the last approval:
-
-```json
-{
-  "expenseDivergences": [
-    {
-      "reimbursementId": "3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c",
-      "externalRef": "3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c",
-      "folio": 1042,
-      "fields": [
-        { "field": "amount", "landed": "25000", "provider": "27500" }
-      ]
-    }
-  ]
-}
-```
-
-`folio` is the expense number. `landed` and `provider` are text: the amount in minor units of the Entity's functional currency, or the date as `YYYY-MM-DD`. Review each change and correct the Reimbursement yourself when it no longer matches the expense.
-
-#### Expense files
-
-An Xpendit expense carries a receipt and, at times, an additional file. A sync attaches each one to the Reimbursement as an [Attachment](/api-reference/attachments), once per slot: `receipt` and `additional_receipt`. It attaches them for the expenses it lands and for the ones it skips, so a file that failed on one sync is tried again on the next. The counts appear in `report.files`, and a failed file appears in `failed[]` with its `kind`.
-
-#### Preview
-
-A sync with `preview: true` reads and lands every expense, then rolls everything back. It reports what a real sync would land, skip, ignore, and reject, and writes no Reimbursement, category, Partner, or file.
-
-The run detail in the app lists the month ranges, the rejected expenses, the ignored expenses, the changed expenses, and the files that failed.
-
 ## DTE references
 
 A sync also links each DTE to the DTEs it references, for example a nota de crédito to the factura it credits. The links appear in `statedDteReferences` and `receivedDteReferences` on [`GET /sii/dte/:dteId`](/api-reference/sii), with the SII `referenceCode` (`1` voids, `2` corrects text, `3` corrects amounts) when the document states one.
@@ -686,6 +548,6 @@ A reference is linked only when its target is already in the Entity's books: a D
 | `201` | Source Feed created. |
 | `400` | Validation error, or missing `x-audit-actor` on a key-authenticated mutation. |
 | `404` | Entity, Source Feed (`SOURCE_FEED_NOT_FOUND_ERROR`), Source (`SOURCE_NOT_FOUND_ERROR`), or Integration (`INTEGRATION_NOT_FOUND_ERROR`) not found. |
-| `409` | The Feed id already exists (`SOURCE_FEED_ALREADY_EXISTS_ERROR`), the Entity already has a Feed of the family (`SOURCE_FEED_FAMILY_ALREADY_FED_ERROR`), the Source already has a Feed (`SOURCE_FEED_SOURCE_ALREADY_FED_ERROR`), the new Source's name is taken (`SOURCE_NAME_ALREADY_EXISTS_ERROR`), or another Feed already reads the Provider Account (`SOURCE_FEED_PROVIDER_ACCOUNT_ALREADY_FED_ERROR`). On a sync: the provider's stated count and the count read disagree (`SOURCE_FEED_SYNC_TIE_OUT_MISMATCH_ERROR`), or an `expense` Feed's Entity has no Rendiciones setting (`REIMBURSEMENT_SETTING_NOT_SET_ERROR`). |
-| `422` | The Integration's provider doesn't feed the family (`SOURCE_FEED_FAMILY_NOT_FED_ERROR`), or the Provider doesn't list the Provider Account (`SOURCE_FEED_PROVIDER_ACCOUNT_NOT_FOUND_ERROR`). |
+| `409` | The Feed id already exists (`SOURCE_FEED_ALREADY_EXISTS_ERROR`), the Entity already has a Feed of the family (`SOURCE_FEED_FAMILY_ALREADY_FED_ERROR`), the Source already has a Feed (`SOURCE_FEED_SOURCE_ALREADY_FED_ERROR`), or the new Source's name is taken (`SOURCE_NAME_ALREADY_EXISTS_ERROR`). On a sync: the provider's stated count and the count read disagree (`SOURCE_FEED_SYNC_TIE_OUT_MISMATCH_ERROR`). |
+| `422` | The Integration's provider doesn't feed the family (`SOURCE_FEED_FAMILY_NOT_FED_ERROR`). |
 | `424` | The provider refused the sync (`SOURCE_FEED_SYNC_PROVIDER_FAULT_ERROR`). See [Provider refusals](/api-reference/overview#provider-refusals). |
