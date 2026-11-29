@@ -546,9 +546,19 @@ Each entry's cash lands on the entry's other accounts, classified by their [cash
 
 - A transfer between two Cash Accounts moves no flow.
 - A line on an `internal_transfer` account counts as cash in transit (`cashInTransit`): cash that left one of your accounts and hasn't reached the other yet.
-- A payment or collection allocated to an Invoice follows the Allocation to the Invoice. Its amount is spread pro rata over the Invoice's lines, and the tax lines are absorbed into the other lines. For example, a supplier payment for a fixed asset bought on credit counts as `fixed_assets`, not `supplier_payments`.
+- A payment or collection allocated to an Invoice lands on the Invoice's control account, for its gross amount, VAT included. It takes the control account's category. A control account with no category follows the Invoice's direction: `customer_receipts` for a receivable Invoice, `supplier_payments` for a payable one. For example, paying a supplier 100 + 19 VAT counts as 119 in `supplier_payments`. See [Payments that settle an Invoice](#payments-that-settle-an-invoice).
 - A line on the Suspense Account, or on an account with no category and no default, lands in `unclassified`. Set a `cashFlowCategory` on the account to move it into an activity.
 - A card payment, cash paid from a Cash Account to a credit card account, lands by default on the card account's category, on the date the cash left the bank. Pass `groupCards=false` to see what the card bought instead. See [Card payments](#card-payments).
+
+#### Payments that settle an Invoice
+
+When a payment or collection is allocated to an Invoice, the statement reads the Invoice's control account, not the accounts of the Invoice's lines:
+
+1. The allocated amount is a flow of the control account, gross, in the control account's category. Without one, a receivable Invoice counts as `customer_receipts` and a payable Invoice as `supplier_payments`.
+2. The share of the Invoice's lines on an investing or financing category, such as `fixed_assets` or `borrowings`, leaves for that category and carries its VAT with it. The share is weighed over the Invoice's lines whose category isn't `taxes`. For example, paying for equipment of 5,000,000 + 950,000 VAT on a `fixed_asset` account counts as 5,950,000 in `fixed_assets`, and nothing in `supplier_payments`. An Invoice of half expenses and half equipment counts half in `supplier_payments` and half in `fixed_assets`.
+3. The rest stays on the control account. So the categories of an Invoice's expense, income, and VAT accounts don't move an Invoice payment, and a line on an account with no category doesn't land in `unclassified`.
+
+The category of an expense, income, or VAT account applies only when cash moves against that account directly. For example, set `taxes` on your VAT account to report a VAT return paid from the bank (the F29 in Chile) under `taxes`. Without a category, that payment lands in `unclassified`.
 
 #### Card payments
 
@@ -563,7 +573,7 @@ A card payment pays each card's charges in this order:
 3. A partial payment leaves the rest of a charge for the next payment, and an overpayment pays the next charges.
 4. Debt moved from one card to another carries the charges it paid.
 
-Each card keeps its charges per currency. The cash spreads over a foreign currency charge by its amount in that currency, so the charge counts for what the bank paid. A charge that is itself allocated to an Invoice follows that Invoice, as above. What a payment can't open, such as a cash advance, a migrated balance, or an overpayment no charge has used yet, stays on the card account's category.
+Each card keeps its charges per currency. The cash spreads over a foreign currency charge by its amount in that currency, so the charge counts for what the bank paid. A charge that is itself allocated to an Invoice follows that Invoice, as a [payment that settles an Invoice](#payments-that-settle-an-invoice) does. What a payment can't open, such as a cash advance, a migrated balance, or an overpayment no charge has used yet, stays on the card account's category.
 
 Every opened part keeps the date and the entry of the bank payment, so the cash shows in the period it left. `groupCards` only changes how the flows are presented: `openingCash`, `closingCash`, and `netChange` are the same either way.
 
@@ -646,7 +656,7 @@ An entry that lands on several accounts of the line appears once per account. Wi
 | `accountCode` | string | Account code |
 | `accountName` | string | Account name |
 | `amount` | integer | Cash flow on this account; positive is cash in |
-| `traced` | boolean | `true` when the amount followed an Allocation to an Invoice |
+| `traced` | boolean | `true` when the amount followed an Allocation to an Invoice, including the part on the Invoice's control account |
 | `invoiceId` | UUID or null | Invoice the amount was traced to; `null` when `traced` is `false` |
 | `cardChargeEntryId` | UUID or null | With `groupCards=false`, the entry of the Card Charge this part of a card payment paid; `null` on every other row |
 
@@ -655,7 +665,7 @@ curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/reports/cash-flow/ent
   -H "Cookie: <session-cookie>"
 ```
 
-In the app, **Flujo de caja** has an **Agrupar tarjetas** switch inside **Agrupar por**. It's on by default. Turn it off to open card payments into the charges they paid. Click a cell to open its entries. A row tagged **Vía tarjeta** is part of a card payment, and clicking it opens the entry of the card purchase. A row tagged **Vía factura** followed an Allocation to an Invoice.
+In the app, **Flujo de caja** has an **Agrupar tarjetas** switch inside **Agrupar por**. It's on by default. Turn it off to open card payments into the charges they paid. Click a cell to open its entries. A row tagged **Vía tarjeta** is part of a card payment, and clicking it opens the entry of the card purchase. A row tagged **Vía factura** followed an Allocation to an Invoice. In **Cobros de clientes** and **Pagos a proveedores**, those rows list the control accounts of the Invoices, not their income or expense accounts.
 
 ### Cash burn and runway
 
