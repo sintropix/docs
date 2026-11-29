@@ -1888,8 +1888,8 @@ Every route lives under `/api/organizations/:organizationId/integrations/:integr
 
 | Mode | What Sintropix reads | What it books |
 | --- | --- | --- |
-| `grouped` (**Agrupado**, the default) | Buk's totals by account code and concept | One line per Ledger Account, Partner, and side. No worker is read, stored, or booked: Sintropix drops every worker's RUT, name, and pay stub before it adds the totals, even when Buk's export names them |
-| `detailed` (**Por persona**) | Buk's export of each worker's lines | Each worker as the [Partner](/api-reference/partners) of their lines. Sintropix finds the Partner by the worker's RUT among the Organization's Partners |
+| `grouped` (**Agrupado**, the default) | Buk's accounting export (`/accounting/export`): the payroll voucher of the month, with one row per account of the Empresa's chart in Buk and cost center | One line per Ledger Account, Partner, and side. No worker is read, stored, or booked, and neither is the cost center: Sintropix keeps only each row's code, concept, and amount before it adds the totals |
+| `detailed` (**Por persona**) | Buk's per-person accounting export (`/accounting/export_detail`): each worker's lines | Each worker as the [Partner](/api-reference/partners) of their lines. Sintropix finds the Partner by the worker's RUT among the Organization's Partners |
 
 In `grouped` mode Sintropix never asks Buk for the per-person export. Use `detailed` only when you need each worker's balance in the books. Each worker then needs exactly one Partner with their RUT, or the month is refused with `BUK_PAYROLL_WORKERS_UNMATCHED_ERROR`.
 
@@ -1903,7 +1903,16 @@ With the bridge on, each mapping marked `includeInBridge` (**Al puente** in the 
 
 #### Account mappings
 
-A mapping books one Buk account code (the `cuenta_contable` of Buk's export) to one Ledger Account of the Entity, with an optional Partner. Some codes mean two things: code `9` is Fonasa or an Isapre. Tell them apart by the concept (the `glosa` of Buk's export) in `bukConceptMatch`, matched regardless of case and of the spaces around it. A mapping of the code and its concept wins. A mapping of the code alone takes every other concept of that code.
+A mapping books one Buk account code to one Ledger Account of the Entity, with an optional Partner. Some codes mean two things: code `9` is Fonasa or an Isapre. Tell them apart by the concept in `bukConceptMatch`, matched regardless of case and of the spaces around it.
+
+The code and the concept come from different columns of each export:
+
+| Mode | Account code (`bukAccountCode`) | Concept (`bukConceptMatch`) |
+| --- | --- | --- |
+| `grouped` | `CODIGO`, the account code of the Empresa's chart in Buk | `CUENTA`, the name of that account. The `GLOSA` of the grouped export is the memo of the whole voucher, so Sintropix doesn't read it |
+| `detailed` | `cuenta_contable` | `glosa` |
+
+So when you change the mode, check that your mappings use the codes and concepts of the new mode's export. The `unmappedConcepts` of a [refused month](#the-months) list them as Sintropix reads them. A mapping of the code and its concept wins. A mapping of the code alone takes every other concept of that code.
 
 A Ledger Account that a mapping or a bridge names can't be deleted: the delete answers `409`, and the Chart of Accounts shows `deleteBlockedBy: "buk_payroll"`. Remove it from the mappings or the bridge first.
 
