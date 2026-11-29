@@ -58,6 +58,12 @@ A request is refused, and nothing is read, when:
 | `400` | `PRESENTATION_RATE_MISSING_ERROR` | A functional currency of the Scope has no rate. `params.currency` names it. |
 | `400` | `PRESENTATION_RATE_NOT_POSITIVE_ERROR` | A rate is zero or negative. `params.currency` and `params.presentationRate` name it. |
 
+### Accounting checks
+
+The [Consolidated Trial Balance](#consolidated-trial-balance) and the [Consolidated Income Statement](#consolidated-income-statement) check their own figures before they answer. For example, `consolidatedAmount` must equal the Entities' amounts plus `eliminationsAmount`, every column of the Trial Balance must balance, and the months of a row must add up to the row.
+
+A report that fails a check is never returned. Instead, the server answers `500` with `REPORT_INVARIANT_VIOLATION_ERROR`. `params.report` names the report, `params.invariant` names the check, for example `consolidated_column_unbalanced`, and `params` can also carry the amounts behind it. The error doesn't come from your request, so sending the same request again returns it again. Report it with [`POST /api/feedback`](/api-reference/feedback) and include the `requestId`.
+
 Each item in a response's `entities` is one Entity of the Scope, in the order of `entityIds`:
 
 | Field | Type | Description |

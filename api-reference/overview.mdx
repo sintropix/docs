@@ -202,7 +202,7 @@ When the API knows who you are, through an API key (read-only keys included), a 
 | `422` | The request is well formed, but the domain refuses it (for example a value another record doesn't allow). |
 | `424` | An outside system Sintropix depends on, such as a bank, a payment provider, or the SII, refused the request. The body carries a coded error, for example `BANK_FEED_PROVIDER_FAILURE_ERROR`. See [Provider refusals](#provider-refusals). |
 | `429` | Rate limit exceeded on an API key, or too many sign-in attempts for one email (`SIGN_IN_THROTTLED_ERROR`). See [Rate Limits](#rate-limits). |
-| `500` | Unhandled server error. |
+| `500` | Unhandled server error, or a result that failed Sintropix's own accounting checks, such as `REPORT_INVARIANT_VIOLATION_ERROR` on a [report](/api-reference/reports#accounting-checks). Sending the same request again doesn't help; report it with [`POST /api/feedback`](/api-reference/feedback). |
 | `503` | A service or outside system can't be reached right now. Retry later. |
 
 Domain-level errors carry a stable string `code` in the body, for example `API_KEY_READ_ONLY_ERROR`. Match on `code`, not on the human-readable message.
