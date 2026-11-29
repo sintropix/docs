@@ -46,7 +46,7 @@ A record that waits stays unbooked. For example, when only one leg of an interna
 
 ## In the app
 
-The panel of a Bank Movement or an Invoice shows its Follow-up in a **Follow-up** section (**Seguimiento** in Spanish), with the proposed steps of each Plan named in full:
+The panel of an Invoice shows its Follow-up in a **Follow-up** section (**Seguimiento** in Spanish), with the proposed steps of each Plan named in full. The panel of a Bank Movement shows it as Erwin's card, which works the same way except where noted below:
 
 - **Approve** runs the Plan of a `proposal`. For a `question`, **Choose** runs the Plan of the option you pick. The app blocks either one, and says why, while the Plan names a record the Entity doesn't hold, such as a missing account or the missing Recognition Account of a deferred or accrued line.
 - A line that a booking [defers](/api-reference/invoices#deferrals) shows its terms in one sentence under it: the months, the Recognition Account, and the amount of each month. For example, *Diferido de oct 2026 a dic 2026 (3 meses) · se reconoce en 4.01.01.02 Ventas B2B · $350.000 / mes*.
@@ -54,6 +54,14 @@ The panel of a Bank Movement or an Invoice shows its Follow-up in a **Follow-up*
 - A foreign line of a `createEntries` act shows its currency amount and **se valoriza al aprobar** (valued on approval). A line with its own rate shows that rate and its reason before you approve.
 - **Discard** removes the Follow-up of any kind.
 - **Answer Erwin** (**Responder a Erwin**) lets you write to Erwin about that record, for every kind. Use it to answer a question, correct a proposal, or tell Erwin what a record waits on. Your answer is posted to Erwin in the record's ERP Thread, and the panel opens its **Thread** tab (**Hilo**), where you follow what Erwin does. Erwin acts with your rights, and writes, replaces, or settles the Follow-up through these routes.
+
+On a pending Bank Movement, the Follow-up shows as Erwin's card in the **Conciliación** tab, above the [suggestion](/api-reference/bank-movements#reconcile-a-movement-in-the-app). When Erwin leads, the suggestion steps back to an outline button. The card works this way:
+
+- It shows Erwin's reason, the documents the Plan settles with their amounts, and every other line the Plan posts as a step.
+- A `question` lists its options as choices. Each option says what it does, such as **Conciliar $890.000** or **Clasificar en 4010 Ventas**. The option you pick shows its Plan below the choices: the document, the Partner, and the lines. A blocked option says why.
+- The approve button reads **Conciliar** (**Reconcile**) when the Plan books, matches, or assigns the Movement, and **Aprobar** (**Approve**) otherwise.
+- **Responder a Erwin** and **Descartar** work as described above.
+- The card has buttons and choices only, with no keyboard shortcuts.
 
 A person does not set a Follow-up directly in the app. To mark a record waiting, ask Erwin in the record's ERP Thread.
 
