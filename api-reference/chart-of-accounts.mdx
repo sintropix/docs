@@ -354,7 +354,7 @@ Each account in `accounts` carries:
 | `normalSide` | enum | `debit` or `credit`, derived from type |
 | `defaultCashFlowCategory` | enum or null | Category the account takes while `cashFlowCategory` is `null`, derived from its sub-type or type. `null` leaves the account unclassified |
 | `hasEntries` | boolean | Whether at least one live or scheduled line points at this account |
-| `deleteBlockedBy` | enum or null | `entries`, `bank_account`, `default_purchase_account`, `booking_template`, or null when deletable |
+| `deleteBlockedBy` | enum or null | `entries`, `bank_account`, `default_purchase_account`, `booking_template`, `buk_payroll` (a [Buk account mapping or bridge](/api-reference/integrations#account-mappings) names the account), or null when deletable |
 | `isDefaultPurchaseAccount` | boolean | Whether a Partner names this account as its Default Purchase Account |
 | `createdAt` | ISO datetime | Creation timestamp |
 | `updatedAt` | ISO datetime | Last update timestamp |
@@ -829,7 +829,7 @@ curl -X PATCH https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/accounts/
 
 ## DELETE /api/entities/:entityId/ledger/accounts/:accountId
 
-Delete a Ledger Account. The account must not be referenced by any Ledger Entry Line, Bank Account, Partner default purchase account, or vendor [Booking Template](/api-reference/partners#booking-templates) line; the `deleteBlockedBy` field of the Chart of Accounts tells you in advance which reference would block the delete.
+Delete a Ledger Account. The account must not be referenced by any Ledger Entry Line, Bank Account, Partner default purchase account, vendor [Booking Template](/api-reference/partners#booking-templates) line, or [Buk account mapping or bridge](/api-reference/integrations#account-mappings); the `deleteBlockedBy` field of the Chart of Accounts tells you in advance which reference would block the delete.
 
 - **Path params:** `entityId` (UUID), `accountId` (UUID)
 - **Success response:**
@@ -851,7 +851,7 @@ curl -X DELETE https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/accounts
 | Code | Meaning |
 | --- | --- |
 | `LEDGER_ACCOUNT_CODE_ALREADY_EXISTS_ERROR` | Account code already in use |
-| `LEDGER_ACCOUNT_IN_USE_ERROR` | Delete blocked by entries, bank account, default purchase account, or Booking Template |
+| `LEDGER_ACCOUNT_IN_USE_ERROR` | Delete blocked by entries, bank account, default purchase account, Booking Template, or Buk payroll mapping or bridge |
 | `LEDGER_ACCOUNT_DEFAULT_PURCHASE_IN_USE_ERROR` | A Partner names the account as its Default Purchase Account, and the change would make it ineligible for that role |
 | `LEDGER_ACCOUNT_TYPE_LOCKED_ERROR` | Type change not allowed for an account with entries |
 | `LEDGER_ACCOUNT_TRACKING_LOCKED_ERROR` | Tracking change not allowed |
