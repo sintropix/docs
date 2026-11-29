@@ -1,7 +1,7 @@
 ---
 title: "Sintropix Integrations API: Link External Systems to an Organization"
 sidebarTitle: "Integrations"
-description: "Create, list, reconnect, and delete Integrations: the Organization's linked credentials for external systems that feed data into its Entities through Source Feeds and bank feeds. Give each one a purpose, create a Mailbox at the Organization's email domain, search and read the email of a Gmail, Outlook, or Mailbox account, connect the SII with the company Clave, export the General Ledger, or the group's Consolidated Ledger, to a Google Sheet, connect a Google Sheet or the questions of a Metabase site for Erwin and the MCP to read, connect Xpendit with an API key and read its expenses, connect Rho with an access token to preview its accounts and feed its bank accounts and credit lines, connect Brex with a user token to feed its cash and card accounts, renew the A1 certificate of a Santander Brasil connection, connect Stripe with read-only access, and store Portal Logins for a bank, Getnet, or Clay, which no Provider reads."
+description: "Create, list, reconnect, and delete Integrations: the Organization's linked credentials for external systems that feed data into its Entities through Source Feeds and bank feeds. Give each one a purpose, create a Mailbox at the Organization's email domain, search and read the email of a Gmail, Outlook, or Mailbox account, connect the SII with the company Clave, export the General Ledger, or the group's Consolidated Ledger, to a Google Sheet, connect a Google Sheet or the questions of a Metabase site for Erwin and the MCP to read, connect Xpendit with an API key and read its expenses, connect Buk and centralize each Empresa's monthly payroll into an Entity, connect Rho with an access token to preview its accounts and feed its bank accounts and credit lines, connect Brex with a user token to feed its cash and card accounts, renew the A1 certificate of a Santander Brasil connection, connect Stripe with read-only access, and store Portal Logins for a bank, Getnet, or Clay, which no Provider reads."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
@@ -16,7 +16,8 @@ What an Integration can feed depends on its kind:
 | `bsale`, `wasabil` | A [Source](/api-reference/sources), through a [Source Feed](/api-reference/source-feeds) of DTEs (`dte`) |
 | `fintoc`, `plaid`, `global66`, `cardda`, `dlocal`, `mercadopago`, `polar`, `stripe`, `brex`, `rho`, `santander_br` | One or more [Bank Accounts](/api-reference/bank-accounts), through [bank feeds](/api-reference/bank-feeds) |
 | `xpendit` | A [Source](/api-reference/sources) that holds Expense Renditions for each of its Subsidiaries, through a [Source Feed](/api-reference/source-feeds#expense-feeds) of expenses (`expense`). Each sync lands the expenses Xpendit approved as approved [Expense Claims](/api-reference/expense-claims). You can also [read its expenses](#read-what-xpendit-holds) on demand |
-| `mercadolibre`, `buk`, `notion` | Nothing yet |
+| `buk` | The payroll of each Empresa you link to an Entity, as one [Ledger Entry](/api-reference/ledger-entries) per month. See [Centralize payroll from Buk](#centralize-payroll-from-buk) |
+| `mercadolibre`, `notion` | Nothing yet |
 | `gmail`, `outlook`, `mailbox` | Nothing. You search and read their email on demand instead. See [Read email](#read-email) |
 | `google_sheets` | Nothing. It receives the General Ledger instead. See [Google Sheets](#google-sheets) |
 | `google_drive` | Nothing. Erwin and the MCP server read the Google Sheet you picked instead. See [Files for Erwin and the MCP](#files-for-erwin-and-the-mcp) |
@@ -44,7 +45,7 @@ The `xpendit` kind connects the enterprise of an Xpendit account, the expense to
 
 The `stripe` kind connects a [Stripe](https://stripe.com) account through OAuth, by installing the Sintropix Stripe App in that account with read-only access. It can feed a Bank Account with each currency of the account's Stripe payments balance. See [Stripe](#stripe) and [Bank Feeds](/api-reference/bank-feeds).
 
-The `buk` kind connects a Buk tenant, the payroll system, with its address and an API key. It feeds nothing yet. You can [list the Empresas](#get-/integrations/integrationid/provider-accounts) the key reaches. See [Buk](#buk).
+The `buk` kind connects a Buk tenant, the payroll system, with its address and an API key. You can [list the Empresas](#get-/integrations/integrationid/provider-accounts) the key reaches, link each one to an Entity, and centralize its payroll into that Entity's books, month by month. See [Buk](#buk).
 
 The `rho` kind connects a business on [Rho](https://www.rho.co), the US business banking platform, with a read-only API access token. It feeds a Bank Account from each checking, savings, and rewards account of the business, and a `card` Bank Account from each of its credit lines. You can also preview every account of the business with its current balance, Treasury accounts included. See [Rho](#rho).
 
@@ -78,7 +79,7 @@ An Integration belongs to the [Organization](/api-reference/organizations), not 
 
 The routes follow the same split:
 
-- Every Integration route lives under `/api/organizations/:organizationId/integrations`: connect, list, the Fintoc Link Intent, the Plaid Link token, reconnect, the replacement of an API key, the renewal of a Santander Brasil certificate, the purpose, the Basis, the start, and the mode of a Google Sheets export, the SII legal representative's Clave, the discovered accounts, the Provider Accounts, the General Ledger Export, a Mailbox and its Conversations, the email of a Gmail, Outlook, or Mailbox account, the expenses of an Xpendit account, the accounts of a Rho business, the preview of a Notion database, the files Erwin and the MCP read, and disconnect. The list of [Email Arrivals](#email-arrivals), which spans every email Integration, lives at `/api/organizations/:organizationId/email-arrivals`.
+- Every Integration route lives under `/api/organizations/:organizationId/integrations`: connect, list, the Fintoc Link Intent, the Plaid Link token, reconnect, the replacement of an API key, the renewal of a Santander Brasil certificate, the purpose, the Basis, the start, and the mode of a Google Sheets export, the SII legal representative's Clave, the discovered accounts, the Provider Accounts, the General Ledger Export, a Mailbox and its Conversations, the email of a Gmail, Outlook, or Mailbox account, the expenses of an Xpendit account, the payroll centralization of a Buk Empresa, the accounts of a Rho business, the preview of a Notion database, the files Erwin and the MCP read, and disconnect. The list of [Email Arrivals](#email-arrivals), which spans every email Integration, lives at `/api/organizations/:organizationId/email-arrivals`.
 - Every feed route lives under the Entity it lands in, `/api/entities/:entityId/...`. So does the copy of an [email attachment](#post-/api/entities/entityid/email-attachments) into an Entity. They take an Integration of that Entity's Organization. An Integration of another Organization answers `404` with `INTEGRATION_NOT_FOUND_ERROR`.
 
 Connecting, reconnecting, disconnecting, renewing the certificate of a Santander Brasil Integration, setting the purpose of an Integration, and changing the Basis, the start, or the mode of a Google Sheets export need the `books` write permission in the Organization, which a `client` or `staff` caller holds. A `viewer` can only list Integrations, and can't read the email of a Gmail, Outlook, or Mailbox account, the expenses of an Xpendit account, the preview of a Notion database, or the [files](#who-can-read-the-files) of an Integration. An API key scoped to listed Entities:
@@ -1854,7 +1855,7 @@ curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/integrations/
 
 ## Buk
 
-A `buk` Integration connects one Buk tenant, the payroll and HR system, with an API key. Sintropix only reads Buk. The Integration lists the Empresas the key reaches, each with its RUT, and feeds nothing yet.
+A `buk` Integration connects one Buk tenant, the payroll and HR system, with an API key. Sintropix only reads Buk. The Integration lists the Empresas the key reaches, each with its RUT. You can link each Empresa to an Entity and [centralize its payroll](#centralize-payroll-from-buk) into that Entity's books, one month at a time.
 
 ### Connect Buk
 
@@ -1866,9 +1867,252 @@ When Buk has no tenant at that address, or the key reaches no Empresa, the app s
 
 To rotate the key, create a new one in Buk and [replace it](#put-/integrations/integrationid/access-token), then delete the old key in Buk.
 
+### Centralize payroll from Buk
+
+Centralizing books one month of an Empresa's payroll as one [Ledger Entry](/api-reference/ledger-entries) of the Entity you link it to. Sintropix reads Buk's accounting export of that month, books each Buk account code to the Ledger Account you map it to, and links the month to the Entry it booked.
+
+You set it up once per Empresa:
+
+1. **Link the Empresa to an Entity**, with the first month to centralize. An Empresa feeds one Entity, and an Entity takes the payroll of one Empresa.
+2. **Choose the accounting mode**: **Agrupado** or **Por persona**. See [Agrupado or Por persona](#agrupado-or-por-persona).
+3. **Turn on the bridge of the leyes sociales**, if you use one. See [The Puente Leyes Sociales](#the-puente-leyes-sociales).
+4. **Map the Buk account codes** to Ledger Accounts of the Entity. See [Account mappings](#account-mappings).
+
+Then centralize each pending month.
+
+In the app, open the Buk Integration's panel in **Configuración → Integraciones**. Under **Centralización de remuneraciones**, each Empresa shows **Vincular** until you link it: pick its Entity and the month to start from (**Desde el mes** and **Año**). A linked Empresa shows **Centraliza en *Entity* desde *month***, with **Modo de centralización**, **Puente de Leyes Sociales**, **Mapeo de cuentas**, and its months under **Pendientes** and **Centralizados**. **Desvincular** unlinks the Empresa. The Entries it already booked stay in the books.
+
+Every route lives under `/api/organizations/:organizationId/integrations/:integrationId/buk/configs`. Any member of the Organization can read the configs, the mappings, and the months. Linking, changing, or unlinking an Empresa, replacing its mappings, and centralizing a month need the `books` write permission, which a `client` or `staff` caller holds. An API key scoped to listed Entities reads only the configs of its own Entities and can't write any of them: it gets `403` with `PERMISSION_DENIED_ERROR`. Erwin can run the same routes for you: he previews a month, asks you to approve the mappings and the Entry, and books it only after you approve.
+
+#### Agrupado or Por persona
+
+| Mode | What Sintropix reads | What it books |
+| --- | --- | --- |
+| `grouped` (**Agrupado**, the default) | Buk's totals by account code and concept | One line per Ledger Account, Partner, and side. No worker is read, stored, or booked: Sintropix drops every worker's RUT, name, and pay stub before it adds the totals, even when Buk's export names them |
+| `detailed` (**Por persona**) | Buk's export of each worker's lines | Each worker as the [Partner](/api-reference/partners) of their lines. Sintropix finds the Partner by the worker's RUT among the Organization's Partners |
+
+In `grouped` mode Sintropix never asks Buk for the per-person export. Use `detailed` only when you need each worker's balance in the books. Each worker then needs exactly one Partner with their RUT, or the month is refused with `BUK_PAYROLL_WORKERS_UNMATCHED_ERROR`.
+
+You can change the mode at any time. A month already centralized keeps the mode it was booked with.
+
+#### The Puente Leyes Sociales
+
+The bridge moves what you owe for the leyes sociales (AFP, salud, seguro de cesantía) to one control account, such as the account you pay Previred from. Turn it on with `useSocialSecurityBridge`, and name the control account (`bridgeControlAccountId`, a Ledger Account of the Entity) and, optionally, its Partner (`bridgePartnerId`, such as Previred). A bridge with no control account is refused with `BUK_PAYROLL_BRIDGE_CONTROL_ACCOUNT_REQUIRED_ERROR`.
+
+With the bridge on, each mapping marked `includeInBridge` (**Al puente** in the app) moves the net credit of its account to the control account, so that account ends the month at zero. Centralizing then books two Entries in one step: the payroll Entry and the bridge Entry, `Puente Leyes Sociales <Entity> <Mes> <Año>`.
+
+#### Account mappings
+
+A mapping books one Buk account code (the `cuenta_contable` of Buk's export) to one Ledger Account of the Entity, with an optional Partner. Some codes mean two things: code `9` is Fonasa or an Isapre. Tell them apart by the concept (the `glosa` of Buk's export) in `bukConceptMatch`, matched regardless of case and of the spaces around it. A mapping of the code and its concept wins. A mapping of the code alone takes every other concept of that code.
+
+A Ledger Account that a mapping or a bridge names can't be deleted: the delete answers `409`, and the Chart of Accounts shows `deleteBlockedBy: "buk_payroll"`. Remove it from the mappings or the bridge first.
+
+#### The months
+
+The months run from the config's start month to the current month, in Chile time. Each one is **pending** or **centralized**:
+
+- **Pending** months run oldest first, so the next one to centralize leads.
+- **Centralized** months run newest first. A month stays centralized while its Entry, or its bridge Entry, is still active. When you [unbook](/api-reference/ledger-entries#delete-/api/entities/entityid/ledger/entries/entryid) or [reverse](/api-reference/ledger-entries#post-/api/entities/entityid/ledger/entries/entryid/reverse) both, the month returns to pending, and you can centralize it again. In the app, a month whose Entry you voided but whose bridge is still active says *Asiento anulado; anula también el puente para centralizar de nuevo*.
+
+Centralizing a month checks that the month is open, that Buk holds rows for it, that its debits equal its credits, that it isn't centralized yet, and that every code and concept has a mapping. It then books `Centralización Remuneraciones <Entity> <Mes> <Año>`, dated the last day of the month, with one line per Ledger Account, Partner, and side. Cost centers are not read yet, so every line books with no Dimension Value.
+
+When a code has no mapping, the month is refused with `BUK_PAYROLL_UNMAPPED_CONCEPTS_ERROR`. `params.unmappedConcepts` lists each code, concept, side, total, and row count, so you can map them and try again. In the app, **Centralizar** shows the missing codes with **Mapear estos códigos**.
+
+Send `?dryRun=true` to preview the Entries of a month. The answer is the same, with `dryRun: true`, and nothing is written.
+
+#### The Buk payroll config object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | uuid | Config id. |
+| `organizationId` | uuid | Owning Organization. |
+| `integrationId` | uuid | The `buk` Integration. |
+| `entityId` | uuid | The Entity the Empresa's payroll books into. |
+| `providerAccountId` | string | The Empresa's id in Buk, as [`GET /integrations/:integrationId/provider-accounts`](#get-/integrations/integrationid/provider-accounts) lists it. |
+| `accountingMode` | `grouped` \| `detailed` | How a month is read and booked. See [Agrupado or Por persona](#agrupado-or-por-persona). |
+| `startYear` | integer | Year of the first month listed as pending, from 2000 to 2999. |
+| `startMonth` | integer | Month of the first month listed as pending, from 1 to 12. |
+| `useSocialSecurityBridge` | boolean | Whether centralizing also books the [Puente Leyes Sociales](#the-puente-leyes-sociales). |
+| `bridgeControlAccountId` | uuid \\| null | The bridge's control account, a Ledger Account of the Entity. Required when `useSocialSecurityBridge` is `true`. |
+| `bridgePartnerId` | uuid \\| null | The Partner of the bridge's control line, such as Previred. |
+| `createdAt`, `updatedAt` | ISO datetime | Timestamps. |
+
+#### GET `/integrations/:integrationId/buk/configs`
+
+`GET /api/organizations/:organizationId/integrations/:integrationId/buk/configs`
+
+List the configs of a Buk Integration: which Empresa feeds which Entity, and how.
+
+**Response:** an array of [Buk payroll config objects](#the-buk-payroll-config-object). An Integration that isn't `buk` answers `422` with `BUK_PAYROLL_INTEGRATION_NOT_BUK_ERROR`.
+
+#### POST `/integrations/:integrationId/buk/configs`
+
+`POST /api/organizations/:organizationId/integrations/:integrationId/buk/configs`
+
+Link an Empresa to an Entity. Sintropix checks with Buk that the key still reaches the Empresa.
+
+**Body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | uuid | Yes | Client-generated id. Retrying the same `POST` with the same id answers `409` instead of linking twice. |
+| `entityId` | uuid | Yes | An Entity of the Organization. |
+| `providerAccountId` | string | Yes | The Empresa's `id` from the Provider Accounts. |
+| `startYear` | integer | Yes | From 2000 to 2999. |
+| `startMonth` | integer | Yes | From 1 to 12. |
+| `accountingMode` | `grouped` \| `detailed` | No | Defaults to `grouped`. |
+| `useSocialSecurityBridge` | boolean | No | Defaults to `false`. |
+| `bridgeControlAccountId` | uuid \\| null | No | Required when `useSocialSecurityBridge` is `true`. |
+| `bridgePartnerId` | uuid \\| null | No | A Partner of the Organization. |
+
+**Response:** `201` with the [config](#the-buk-payroll-config-object).
+
+```bash
+curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/integrations/$INTEGRATION_ID/buk/configs" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "x-audit-reason: Centralize the payroll of Acme Chile from Buk" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "id": "3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c",
+    "entityId": "'"$ENTITY_ID"'",
+    "providerAccountId": "4821",
+    "startYear": 2026,
+    "startMonth": 10
+  }'
+```
+
+#### PUT `/integrations/:integrationId/buk/configs/:configId`
+
+`PUT /api/organizations/:organizationId/integrations/:integrationId/buk/configs/:configId`
+
+Change how an Empresa is centralized. Send any of `accountingMode`, `startYear`, `startMonth`, `useSocialSecurityBridge`, `bridgeControlAccountId`, and `bridgePartnerId`. Each field you send replaces the stored one. The Empresa and the Entity can't change: unlink the Empresa and link it again instead.
+
+**Response:** the updated [config](#the-buk-payroll-config-object).
+
+#### DELETE `/integrations/:integrationId/buk/configs/:configId`
+
+`DELETE /api/organizations/:organizationId/integrations/:integrationId/buk/configs/:configId`
+
+Unlink an Empresa from its Entity, with its mappings. The Entries it booked stay in the books. Disconnecting the Buk Integration unlinks every Empresa the same way.
+
+**Response:** the removed [config](#the-buk-payroll-config-object).
+
+#### GET `/integrations/:integrationId/buk/configs/:configId/mappings`
+
+`GET /api/organizations/:organizationId/integrations/:integrationId/buk/configs/:configId/mappings`
+
+List the account mappings of a config.
+
+**Response:** an array of mappings:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | uuid | Mapping id. |
+| `configId` | uuid | The config. |
+| `organizationId`, `entityId` | uuid | The config's Organization and Entity. |
+| `bukAccountCode` | string | The Buk account code. |
+| `bukConceptMatch` | string \\| null | The concept that tells a shared code apart. `null` takes every concept no other mapping of the code names. |
+| `ledgerAccountId` | uuid | The Ledger Account the code books to. |
+| `partnerId` | uuid \\| null | The Partner of the code's lines, such as an AFP or an Isapre. |
+| `includeInBridge` | boolean | Whether the code's net credit moves to the bridge's control account. |
+| `createdAt`, `updatedAt` | ISO datetime | Timestamps. |
+
+#### PUT `/integrations/:integrationId/buk/configs/:configId/mappings`
+
+`PUT /api/organizations/:organizationId/integrations/:integrationId/buk/configs/:configId/mappings`
+
+Replace the whole set of mappings of a config. A code you leave out stops being mapped, so send every mapping you keep.
+
+**Body:** `{ "mappings": [ ... ] }`, each with:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bukAccountCode` | string | Yes | Non-empty after trimming. |
+| `bukConceptMatch` | string \\| null | No | Non-empty after trimming, or `null`. A code and concept, in any case, can appear only once in the set, or the request answers `400`. |
+| `ledgerAccountId` | uuid | Yes | A Ledger Account of the config's Entity. |
+| `partnerId` | uuid \\| null | No | A Partner of the Organization. |
+| `includeInBridge` | boolean | No | Defaults to `false`. |
+
+**Response:** the stored mappings.
+
+```bash
+curl -X PUT "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/integrations/$INTEGRATION_ID/buk/configs/$CONFIG_ID/mappings" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "x-audit-reason: Map the Buk codes of Acme Chile" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "mappings": [
+      { "bukAccountCode": "1", "ledgerAccountId": "'"$SUELDOS_ACCOUNT_ID"'" },
+      { "bukAccountCode": "9", "bukConceptMatch": "Fonasa", "ledgerAccountId": "'"$SALUD_ACCOUNT_ID"'", "partnerId": "'"$FONASA_PARTNER_ID"'", "includeInBridge": true },
+      { "bukAccountCode": "9", "ledgerAccountId": "'"$SALUD_ACCOUNT_ID"'", "includeInBridge": true }
+    ]
+  }'
+```
+
+#### GET `/integrations/:integrationId/buk/configs/:configId/months`
+
+`GET /api/organizations/:organizationId/integrations/:integrationId/buk/configs/:configId/months`
+
+List the [months](#the-months) of a config.
+
+**Response:** `{ pending, centralized }`. Each pending month is `{ year, month }`. Each centralized month adds:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `centralizationId` | uuid | The centralization of the month. |
+| `accountingMode` | `grouped` \| `detailed` | The mode the month was booked with. |
+| `ledgerEntryId` | uuid | The payroll Entry. |
+| `bridgeLedgerEntryId` | uuid \\| null | The bridge Entry, or `null` without a bridge. |
+| `ledgerEntryStatus` | string | Status of the payroll Entry. |
+| `bridgeLedgerEntryStatus` | string \\| null | Status of the bridge Entry. |
+| `entryDate` | date | The Entry's date, the last day of the month. |
+| `memo` | string | The Entry's memo. |
+| `totalAmount` | integer | The debits of the payroll Entry, in minor units of the Entity's currency. |
+
+#### POST `/integrations/:integrationId/buk/configs/:configId/months/:year/:month/centralize`
+
+`POST /api/organizations/:organizationId/integrations/:integrationId/buk/configs/:configId/months/:year/:month/centralize`
+
+Centralize one month. In the app, click **Centralizar** next to the month under **Pendientes**.
+
+**Query param:** `dryRun` (boolean, optional). `true` previews the Entries and writes nothing.
+
+**Response:** `201` (`200` for a dry run) with `{ year, month, accountingMode, entry, bridgeEntry }`. `entry` is the payroll [Ledger Entry](/api-reference/ledger-entries) with its lines, and `bridgeEntry` is the bridge Entry, or `null`. A dry run adds `dryRun: true`.
+
+```bash
+curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/integrations/$INTEGRATION_ID/buk/configs/$CONFIG_ID/months/2026/10/centralize?dryRun=true" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "x-audit-reason: Preview the October payroll of Acme Chile"
+```
+
+#### Buk payroll errors
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| `404` | `BUK_PAYROLL_CONFIG_NOT_FOUND_ERROR` | No config of that id in the Integration, or the config is of an Entity your API key doesn't list. `params.configId` |
+| `404` | `BUK_PAYROLL_ENTITY_NOT_FOUND_ERROR` | The Entity isn't of the Organization. `params.entityId` |
+| `404` | `BUK_PAYROLL_LEDGER_ACCOUNT_NOT_FOUND_ERROR` | A mapping or the bridge names a Ledger Account outside the config's Entity. `params.ledgerAccountId` |
+| `404` | `BUK_PAYROLL_PARTNER_NOT_FOUND_ERROR` | A mapping or the bridge names a Partner outside the Organization. `params.partnerId` |
+| `409` | `BUK_PAYROLL_CONFIG_ALREADY_EXISTS_ERROR` | A config with that `id` already exists. `params.configId` |
+| `409` | `BUK_PAYROLL_COMPANY_ALREADY_LINKED_ERROR` | The Empresa is already linked to an Entity. `params.providerAccountId` |
+| `409` | `BUK_PAYROLL_ENTITY_ALREADY_LINKED_ERROR` | The Entity already takes the payroll of another Empresa. `params.entityId` |
+| `409` | `BUK_PAYROLL_MONTH_ALREADY_CENTRALIZED_ERROR` | The month is centralized. `params: { year, month, ledgerEntryId }` |
+| `422` | `BUK_PAYROLL_INTEGRATION_NOT_BUK_ERROR` | The Integration isn't `buk`. `params.integrationId` |
+| `422` | `BUK_PAYROLL_COMPANY_NOT_FOUND_ERROR` | The key no longer reaches the Empresa. Check the Empresas of the key in Buk. `params.providerAccountId` |
+| `422` | `BUK_PAYROLL_BRIDGE_CONTROL_ACCOUNT_REQUIRED_ERROR` | The bridge is on with no control account. |
+| `422` | `BUK_PAYROLL_MONTH_NOT_OPEN_ERROR` | The month is before the config's start month or after the current month. `params: { year, month }` |
+| `422` | `BUK_PAYROLL_MONTH_EMPTY_ERROR` | Buk holds no payroll of the Empresa in that month. `params: { year, month }` |
+| `422` | `BUK_PAYROLL_UNBALANCED_ERROR` | The month's debits and credits in Buk differ. Fix it in Buk. `params: { year, month, debitTotal, creditTotal }` |
+| `422` | `BUK_PAYROLL_UNMAPPED_CONCEPTS_ERROR` | Some codes and concepts have no mapping. `params: { year, month, unmappedConcepts }`, each `{ bukAccountCode, concept, side, totalAmount, rowCount }` |
+| `422` | `BUK_PAYROLL_WORKERS_UNMATCHED_ERROR` | `detailed` mode only: some workers' RUTs match no Partner of the Organization, or more than one. `params: { year, month, unmatchedWorkerRuts }` |
+
+
 ### Disconnect Buk
 
-[`DELETE /integrations/:integrationId`](#delete-/integrations/integrationid), or disconnecting from the Integration's panel, removes the key Sintropix stores. Buk keeps the key working until you delete it there too, under **Configuración → Accesos API**.
+[`DELETE /integrations/:integrationId`](#delete-/integrations/integrationid), or disconnecting from the Integration's panel, removes the key Sintropix stores and unlinks every Empresa. The Entries it booked stay in the books. Buk keeps the key working until you delete it there too, under **Configuración → Accesos API**.
 
 ## Metabase
 
