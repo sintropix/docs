@@ -617,6 +617,8 @@ To mark an account as a Cash Account, create it or `PATCH` it with `type: "asset
 
 Every account can carry a `cashFlowCategory`. It decides where the [cash flow statement](/api-reference/reports#cash-flow-statement) shows the cash that an entry moves on the account. A category never changes a posted amount, so you can set, change, or clear it at any time.
 
+A payment allocated to an Invoice reads the category of the Invoice's control account, not of its expense, income, or VAT accounts. Only an investing or financing category on an Invoice line moves its share of the payment. See [Payments that settle an Invoice](/api-reference/reports#payments-that-settle-an-invoice).
+
 | Activity | Categories |
 | --- | --- |
 | Operating | `customer_receipts`, `supplier_payments`, `employee_payments`, `taxes`, `other_operating` |
