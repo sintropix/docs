@@ -15,7 +15,7 @@ A Reimbursement moves through four phases:
 3. **Booked.** Its booking posts one Ledger Entry. Its credit to the **Rendición por pagar** account, with the person as Partner, is the Reimbursement's Control Line. See [What booking posts](#what-booking-posts).
 4. **Paid.** You pay it from a [Payment Batch](/api-reference/payment-batches), like any payable. It's a payable to plan once it's approved, booked or not, unless it's excluded. Its `paymentStatus` reads from the Allocations of its Control Line.
 
-An importer whose own tool already approved the expense creates it approved, so it skips the first phase. The [Xpendit expense Feed](/api-reference/source-feeds#expense-feeds) and Erwin's Rindegastos loads work this way.
+An importer whose own tool already approved the expense creates it approved, so it skips the first phase. A [Reimbursement Feed](/api-reference/reimbursement-feeds), such as Xpendit's, and Erwin's Rindegastos loads work this way.
 
 <AppLink
   url="https://app.sintropix.com/{entityId}/reimbursements?status=pending_approval"
@@ -61,7 +61,7 @@ pending_approval ──approve──► needs_review ──book──► booked
 
 An act that the current status doesn't allow is refused with `409` and `REIMBURSEMENT_STATUS_INELIGIBLE_ERROR`, with `params.status`.
 
-If you [unbook](/api-reference/ledger-entries#delete-/api/entities/entityid/ledger/entries/entryid) or [reverse](/api-reference/ledger-entries#post-/api/entities/entityid/ledger/entries/entryid/reverse) a Reimbursement's booking entry, the Reimbursement loses its booking and returns to `needs_review`.
+If you [unbook](/api-reference/ledger-entries#delete-/api/entities/entityid/ledger/entries/entryid) or [reverse](/api-reference/ledger-entries#post-/api/entities/entityid/ledger/entries/entryid/reverse) a Reimbursement's booking entry, the Reimbursement loses its booking and returns to `needs_review`, with no [Feed Divergence](/api-reference/reimbursement-feeds#feed-divergence).
 
 ## Review flags
 
@@ -71,14 +71,14 @@ While a Reimbursement is `needs_review`, `reviewFlags` lists every reason it can
 | --- | --- | --- | --- |
 | `missing_account` | `receipt` | Neither the Reimbursement nor its category has an expense account. | Set `expenseAccountId`, or a `categoryId` whose category has an account. |
 | `waiting_for_invoice` | `invoice` | No Target Invoice is linked. | Wait: it links itself when the supplier's Invoice lands. Or set `targetInvoiceId` yourself. |
-| `invoice_unbooked` | `invoice` | The Target Invoice isn't booked yet. | Book the supplier's Invoice. The Reimbursement then books itself. |
+| `invoice_unbooked` | `invoice` | The Target Invoice isn't booked yet. | Book the supplier's Invoice. The Reimbursement then books itself. In the app, click **Contabilizar factura** in the side panel: the booking form opens with the account the Reimbursement books to. |
 | `invoice_excluded` | `invoice` | The Target Invoice is excluded from the books. | Include it again, or set another `targetInvoiceId`. |
 | `invoice_amount_unavailable` | `invoice` | The Target Invoice owes less than the Reimbursement's `amount`, because something already settled all or part of it. | Set the right Target Invoice, or exclude a duplicate Reimbursement. |
-| `category_mismatch` | `invoice` | The Target Invoice is booked to accounts other than the Reimbursement's expense account. | Fix the category or account, or [book](#post-/reimbursements/reimbursementid/book) with `acceptsInvoiceCategory: true` to accept the Invoice's own booking. |
+| `category_mismatch` | `invoice` | The Target Invoice is booked to accounts other than the Reimbursement's expense account. | Fix the category or account, or [book](#post-/reimbursements/reimbursementid/book) with `acceptsInvoiceCategory: true` to accept the Invoice's own booking. `targetInvoice.bookedAccounts` lists the accounts the Invoice is booked to. |
 | `currency_mismatch` | `invoice` | The Target Invoice is in another currency than the Reimbursement. | Set the right Target Invoice. |
 | `period_locked` | Both | The `expenseDate`, which the booking is dated on, is on or before the Entity's [ledger lock date](/api-reference/entities#patch-/api/entities/entityid/ledger-lock-date). | Move the lock date, or exclude the Reimbursement. |
 
-`category_mismatch` is the only flag you can book over. An `invoice` with no expense account, of its own or from its category, never gets `category_mismatch`. In the app, the side panel lists the flags under **Por qué espera**, each with a hint.
+`category_mismatch` is the only flag you can book over. An `invoice` with no expense account, of its own or from its category, never gets `category_mismatch`. In the app, the side panel lists the flags under **Por qué espera**, each with a hint. On `category_mismatch`, it shows the **Cuenta de la factura** beside the **Cuenta de la rendición**, with **Contabilizar con la cuenta de la factura** and **Abrir factura**.
 
 ## What booking posts
 
@@ -142,7 +142,7 @@ You can also ask Erwin to review the Reimbursements in **Por revisar**: *"contab
 | Route | Who can call it |
 | --- | --- |
 | Read Reimbursements, their files, the categories, the setting, or the Approver | Any member of the Organization |
-| Create, edit, delete, book, exclude, or include a Reimbursement, upload or delete its files, create, change, or delete a category, set the setting, or set the Approver | A member with the `staff` or `client` Role. The Approver they set must be a `client` member. |
+| Create, edit, delete, book, exclude, or include a Reimbursement, dismiss its Feed Divergence, upload or delete its files, create, change, or delete a category, set the setting, or set the Approver | A member with the `staff` or `client` Role. The Approver they set must be a `client` member. |
 | Approve or reject a Reimbursement | The Approver, from a session or their own API key. Also a Superadmin with a `staff` or `client` Membership, from a signed-in session only. |
 
 A `viewer` who writes receives `403` with `PERMISSION_DENIED_ERROR`. Anyone else who approves or rejects receives `403` with `REIMBURSEMENT_NOT_APPROVER_ERROR`, even a `staff` member, and so does a Superadmin's API key or connected app. When the Organization has no Approver, they receive `409` with `REIMBURSEMENT_APPROVER_NOT_SET_ERROR` instead. See [Access and roles](/api-reference/overview#access-and-roles).
@@ -171,11 +171,16 @@ A `viewer` who writes receives `403` with `PERMISSION_DENIED_ERROR`. Anyone else
 | `categoryId`, `categoryName` | uuid or null, string or null | The Reimbursement's [category](#reimbursement-categories). |
 | `expenseAccountId` | uuid or null | The Reimbursement's own expense account. `null` when it uses its category's account, or has none. |
 | `expenseAccountCode`, `expenseAccountName` | string or null | The code and name of the expense account it books to: its own, or else its category's. |
+| `categoryExpenseAccountId` | uuid or null | The expense account of its category. `null` when it has no category, or its category has no account. |
 | `targetInvoiceId` | uuid or null | The [Target Invoice](#linking-the-suppliers-invoice). |
-| `targetInvoice` | object or null | `{ id, documentName, issueDate, currency, total, partnerName }` of the Target Invoice. `documentName` is its [document name](/api-reference/invoices#document-names). |
+| `targetInvoice` | object or null | `{ id, documentName, issueDate, currency, total, partnerName, bookedAccounts }` of the Target Invoice. `documentName` is its [document name](/api-reference/invoices#document-names). `bookedAccounts` lists `{ id, code, name }` of each account the Invoice's booking debits besides its Control Line, and is empty while the Invoice is unbooked. It's what `category_mismatch` compares with the Reimbursement's expense account. |
 | `approvedAt` | ISO datetime or null | When it was approved, or created approved. |
 | `rejectedAt`, `rejectionReason` | ISO datetime or null, string or null | When and why it was rejected. |
 | `excludedAt`, `exclusionReason` | ISO datetime or null, string or null | When and why it was excluded. |
+| `excludedByFeed` | boolean | `true` when its [Reimbursement Feed](/api-reference/reimbursement-feeds) excluded it because the tool withdrew the expense. The Feed brings back only these. Read-only. |
+| `reimbursementFeedId` | uuid or null | The [Reimbursement Feed](/api-reference/reimbursement-feeds) that landed it. `null` for every other Reimbursement, and once its Feed is stopped. |
+| `feedReportedFacts` | object or null | What the expense tool last reported of it: `{ expenseDate, currency, amount, receiptCurrency, receiptAmount, category, merchantTaxId, documentNumber, receiptKind }`, where `category` is `{ id, name }` or `null`. Set on every Reimbursement a Feed landed, `null` otherwise. Read-only. See [Changes to a Reimbursement in review](/api-reference/reimbursement-feeds#changes-to-a-reimbursement-in-review). |
+| `feedDivergence` | object or null | What the tool now says differently about a `booked` or `excluded` Reimbursement its Feed landed: `{ detectedAt, withdrawn, fields, dismissedAt }`. `null` when nothing differs. See [Feed Divergence](/api-reference/reimbursement-feeds#feed-divergence). |
 | `bookingEntryId`, `controlLineId`, `controlAccountId` | uuid or null | The booking entry, its Control Line, and the Rendición por pagar account it credits. All three set when `booked`, all `null` otherwise. |
 | `paymentStatus` | `paid` \| `partial` \| `unpaid` \| null | How much of the Control Line is settled. `null` until booked. |
 | `openAmount` | integer or null | What is still owed to the person, in minor units of `currency`. `null` until booked. |
@@ -285,7 +290,9 @@ Edit a Reimbursement. Send at least one field. A field you omit keeps its value,
 | --- | --- | --- |
 | `targetInvoiceId` | uuid or null | The supplier's Invoice an `invoice` settles: a payable Invoice of kind `invoice` of the Entity. Anything else receives `400` with `REIMBURSEMENT_TARGET_INVOICE_INELIGIBLE_ERROR`. `null` clears it. |
 
-`receiptCurrency` and `receiptAmount` go together: send both, or neither.
+`receiptCurrency` and `receiptAmount` go together: send both, or neither. The fields a Reimbursement Feed keeps are read-only: a body that sends `feedReportedFacts` or `excludedByFeed` gets `400`.
+
+On a Reimbursement in `needs_review` that a Feed landed, your edit of `categoryId` or `receiptKind` stands on later syncs until the tool changes that field. See [Changes to a Reimbursement in review](/api-reference/reimbursement-feeds#changes-to-a-reimbursement-in-review).
 
 An edit that leaves an `invoice` with no Target Invoice tries to [link one](#linking-the-suppliers-invoice). An edit never books: book with [`POST /reimbursements/:reimbursementId/book`](#post-/reimbursements/reimbursementid/book).
 
@@ -414,6 +421,18 @@ In the app, click **Volver a revisar** in the side panel.
 
 **Response** (`200`): the Reimbursement object, now `needs_review`.
 
+## POST `/reimbursements/:reimbursementId/dismiss-divergence`
+
+`POST /api/entities/:entityId/reimbursements/:reimbursementId/dismiss-divergence`
+
+Dismiss the [Feed Divergence](/api-reference/reimbursement-feeds#feed-divergence) of a booked or excluded Reimbursement, once you've reviewed it. It sets `feedDivergence.dismissedAt` and keeps the rest of the divergence. Later syncs keep it dismissed until the tool says something new, which records a new divergence. The call has no body.
+
+A Reimbursement with no Feed Divergence answers `409` with `REIMBURSEMENT_FEED_DIVERGENCE_NOT_FOUND_ERROR`.
+
+In the app, click **Descartar aviso** on the **Cambió en el origen** banner of the side panel.
+
+**Response** (`200`): the Reimbursement object.
+
 ## Files of a Reimbursement
 
 Attach the receipt and any other proof to the Reimbursement with the [Attachments API](/api-reference/attachments), host `reimbursements`: `/api/entities/:entityId/reimbursements/:reimbursementId/attachments`. `attachmentCount` on the Reimbursement counts them.
@@ -423,7 +442,7 @@ Attach the receipt and any other proof to the Reimbursement with the [Attachment
 A **Reimbursement Category** names what an expense was spent on, such as "Alimentación", "Movilización", or "Hospedaje". Each Entity keeps its own list. A category can carry an expense account, so the submitter picks what the expense was, not where it books.
 
 - A category's name is unique within its Entity. Sintropix trims surrounding spaces, so `" Taxi "` and `"Taxi"` are one name.
-- A category can start with no account. A `receipt` of a category with no account, and with no account of its own, waits in review with `missing_account`. An [expense Feed](/api-reference/source-feeds#reimbursement-categories-from-xpendit) can fill the account from the category's code in Xpendit.
+- A category can start with no account. A `receipt` of a category with no account, and with no account of its own, waits in review with `missing_account`. A [Reimbursement Feed](/api-reference/reimbursement-feeds#reimbursement-categories-from-xpendit) can fill the account from the category's code in Xpendit.
 - You can rename a category and change its account, but not clear the account. It must be an expense account of the Entity: of type `cost_of_goods_sold`, `operating_expense`, or `other_expense`.
 - A Reimbursement with no account of its own books to its category's account at the moment it books. So a new account on the category applies to the Reimbursements that haven't booked yet.
 - You can delete a category while no Reimbursement names it. Once one does, whatever its status, the category stays: rename it instead.
@@ -439,7 +458,7 @@ In the app, open **Configuración → Rendiciones**. The **Categorías** card li
 | `name` | string | The category's name. |
 | `expenseAccountId` | uuid or null | The expense account of its Reimbursements. `null` until you assign one. |
 | `expenseAccountCode`, `expenseAccountName` | string or null | The code and name of that account. |
-| `sourceFeedId`, `providerCategoryId` | uuid or null, string or null | The [expense Feed](/api-reference/source-feeds#reimbursement-categories-from-xpendit) that brought the category and the category's id in the expense tool. A Feed also sets them on a category of yours with the same name. `null` for every other category. |
+| `reimbursementFeedId`, `providerCategoryId` | uuid or null, string or null | The [Reimbursement Feed](/api-reference/reimbursement-feeds#reimbursement-categories-from-xpendit) that brought the category and the category's id in the expense tool. A Feed also sets them on a category of yours with the same name. `null` for every other category. `reimbursementFeedId` becomes `null` once the Feed is stopped. |
 | `createdAt`, `updatedAt` | ISO datetime | Row timestamps. |
 
 ### GET `/reimbursement-categories`
@@ -508,7 +527,7 @@ Delete a category that no Reimbursement names. The call has no body.
 - An unknown id receives `404` with `REIMBURSEMENT_CATEGORY_NOT_FOUND_ERROR`.
 
 <Note>
-  A category that an [expense Feed](/api-reference/source-feeds#reimbursement-categories-from-xpendit) brought comes back the next time the Feed reads an expense of that category, with no account unless its code in Xpendit names an expense account of the Entity.
+  A category that a [Reimbursement Feed](/api-reference/reimbursement-feeds#reimbursement-categories-from-xpendit) brought comes back the next time the Feed reads an expense of that category, with no account unless its code in Xpendit names an expense account of the Entity.
 </Note>
 
 **Response** (`200`): the deleted Reimbursement Category object.
@@ -597,7 +616,7 @@ curl -X PUT "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/reimbu
 | `400` | Validation error (including a receipt currency without its amount), an invalid cursor, an unknown currency, an ineligible expense account, Target Invoice, setting account, or Approver, or missing `x-audit-actor` on a key-authenticated mutation. |
 | `403` | Your Role can't write (`PERMISSION_DENIED_ERROR`), or you aren't the Approver or a Superadmin's session (`REIMBURSEMENT_NOT_APPROVER_ERROR`). |
 | `404` | Entity, Organization, Reimbursement, Reimbursement Category, or Partner not found. |
-| `409` | The `id` already exists, a category name is taken, the category to delete is in use, the act doesn't fit the status, a flag keeps it from booking, the Organization has no Approver and the caller isn't a Superadmin's session, the Entity has no setting, or the Partner was merged. |
+| `409` | The `id` already exists, a category name is taken, the category to delete is in use, the act doesn't fit the status, a flag keeps it from booking, the Organization has no Approver and the caller isn't a Superadmin's session, the Entity has no setting, the Partner was merged, or there's no Feed Divergence to dismiss. |
 | `422` | The Partner represents the Entity (`PARTNER_REPRESENTS_ENTITY_ERROR`). |
 
 ## Domain error codes
@@ -619,6 +638,7 @@ curl -X PUT "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/reimbu
 | `REIMBURSEMENT_CATEGORY_NOT_FOUND_ERROR` | `404` | No category of the Entity has this id. `params.reimbursementCategoryId`. |
 | `REIMBURSEMENT_CATEGORY_ALREADY_EXISTS_ERROR` | `409` | A category with this `id` already exists. When you retry a request, treat it as created. `params.reimbursementCategoryId`. |
 | `REIMBURSEMENT_CATEGORY_NAME_TAKEN_ERROR` | `409` | Another category of the Entity has this name. `params.name`. |
+| `REIMBURSEMENT_FEED_DIVERGENCE_NOT_FOUND_ERROR` | `409` | The Reimbursement holds no Feed Divergence to dismiss. `params.reimbursementId`. |
 | `REIMBURSEMENT_CATEGORY_IN_USE_ERROR` | `409` | A Reimbursement names the category, so it can't be deleted. Rename it instead. `params.reimbursementCategoryId`. |
 | `PARTNER_NOT_FOUND_ERROR` | `404` | The `partnerId` names no Partner. `params.partnerId`. |
 | `PARTNER_MERGED_ERROR` | `409` | The Partner was merged into another one. Use `params.mergedIntoPartnerId`. |
