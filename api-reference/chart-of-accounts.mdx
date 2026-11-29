@@ -349,7 +349,7 @@ Each account in `accounts` carries:
 | `type` | enum | `asset`, `liability`, `equity`, `income`, `cost_of_goods_sold`, `operating_expense`, `other_income`, `other_expense` |
 | `tracking` | enum | `balance` or `open_item` |
 | `subtype` | enum or null | `fixed_asset`, `receivable`, `unbilled_receivable`, `payable`, `unbilled_payable`, `internal_transfer`, `migration_clearing`, `suspense`, `cash`, `prepaid_expense`, `deferred_revenue`, `reimbursement_payable`, `retained_earnings`, `credit_card`, `exchange_difference`, `loan`, `translation_reserve` |
-| `cashFlowCategory` | enum or null | Line of the [cash flow statement](/api-reference/reports#cash-flow-statement) where a flow against the account appears: `customer_receipts`, `supplier_payments`, `employee_payments`, `taxes`, `other_operating`, `fixed_assets`, `other_investing`, `borrowings`, `interest`, `dividends`, `equity_contributions`. `null` uses `defaultCashFlowCategory` |
+| `cashFlowCategory` | enum or null | Line of the [cash flow statement](/api-reference/reports#cash-flow-statement) where a flow against the account appears: `customer_receipts`, `supplier_payments`, `employee_payments`, `taxes`, `other_operating`, `credit_card_payments`, `intercompany`, `fixed_assets`, `other_investing`, `investment_income`, `business_acquisition_payments`, `borrowings`, `intercompany_borrowings`, `interest`, `dividends`, `equity_contributions`. `null` uses `defaultCashFlowCategory` |
 | `isMonetary` | boolean | Whether the account is a [Monetary Account](#monetary-accounts). Always `false` on an account that is not `asset` or `liability` |
 | `normalSide` | enum | `debit` or `credit`, derived from type |
 | `defaultCashFlowCategory` | enum or null | Category the account takes while `cashFlowCategory` is `null`, derived from its sub-type or type. `null` leaves the account unclassified |
@@ -621,9 +621,20 @@ A payment allocated to an Invoice reads the category of the Invoice's control ac
 
 | Activity | Categories |
 | --- | --- |
-| Operating | `customer_receipts`, `supplier_payments`, `employee_payments`, `taxes`, `other_operating` |
-| Investing | `fixed_assets`, `other_investing` |
-| Financing | `borrowings`, `interest`, `dividends`, `equity_contributions` |
+| Operating | `customer_receipts`, `supplier_payments`, `employee_payments`, `taxes`, `other_operating`, `credit_card_payments`, `intercompany` |
+| Investing | `fixed_assets`, `other_investing`, `investment_income`, `business_acquisition_payments` |
+| Financing | `borrowings`, `intercompany_borrowings`, `interest`, `dividends`, `equity_contributions` |
+
+Four categories cover flows that the other categories mix with ordinary cash:
+
+| Category | Shown in the app as | Activity | Set it on |
+| --- | --- | --- | --- |
+| `intercompany` | **Intercompañía operacional** | Operating | Current accounts, receivables, and payables with the other Entities of your group, for reimbursements and services between them |
+| `investment_income` | **Rentabilidad de inversiones** | Investing | Accounts that receive the return on financial investments, such as interest and dividends received. `other_investing` keeps the capital you put in and take out |
+| `business_acquisition_payments` | **Pagos por compra de negocios** | Investing | Accounts for the price of a business you buy, deferred payments included |
+| `intercompany_borrowings` | **Préstamos intercompañía** | Financing | Loans between the Entities of your group |
+
+Intercompany cash splits by what it pays for. A loan from a related Entity is financing, so set `intercompany_borrowings` on it rather than `intercompany`, and it stays out of [net burn](/api-reference/reports#cash-burn-and-runway) like a bank loan. No sub-type or type defaults to these four categories, so you set them on the account yourself.
 
 While `cashFlowCategory` is `null`, the account uses `defaultCashFlowCategory`, taken from its sub-type first and then from its type:
 
@@ -634,6 +645,7 @@ While `cashFlowCategory` is `null`, the account uses `defaultCashFlowCategory`, 
 | Sub-type `reimbursement_payable` | `employee_payments` |
 | Sub-type `fixed_asset` | `fixed_assets` |
 | Sub-type `retained_earnings` | `equity_contributions` |
+| Sub-type `credit_card` | `credit_card_payments` |
 | Sub-type `exchange_difference` | `other_operating` |
 | Sub-type `loan` | `borrowings` |
 | Sub-type `cash`, `internal_transfer`, `migration_clearing`, `suspense`, or `translation_reserve` | None |

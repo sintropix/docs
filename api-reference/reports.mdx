@@ -656,9 +656,9 @@ Each item in `categories` is `{ category, total, accounts }`. Every category of 
 
 | Activity | Categories |
 | --- | --- |
-| `operating` | `customer_receipts`, `supplier_payments`, `employee_payments`, `taxes`, `other_operating` |
-| `investing` | `fixed_assets`, `other_investing` |
-| `financing` | `borrowings`, `interest`, `dividends`, `equity_contributions` |
+| `operating` | `customer_receipts`, `supplier_payments`, `employee_payments`, `taxes`, `other_operating`, `credit_card_payments`, `intercompany` |
+| `investing` | `fixed_assets`, `other_investing`, `investment_income`, `business_acquisition_payments` |
+| `financing` | `borrowings`, `intercompany_borrowings`, `interest`, `dividends`, `equity_contributions` |
 
 Each item in an `accounts` array is `{ accountId, code, name, amount }`, in code order. An account whose flows net to zero is left out.
 
@@ -723,7 +723,7 @@ Returns the Entity's burn, month by month, and its runway, on a cash basis. Use 
 
 Each month is one period of the [cash flow statement](#cash-flow-statement) grouped by `month`, so every figure ties to that statement. A positive flow is cash in, as in the statement. A positive burn is cash spent.
 
-- **Net burn** (`netBurn`) is the cash the month spent outside the financing of its capital: `-(operating + investing + unclassified + interest)`. Borrowings received and repaid, dividends, and equity contributions stay out, so a capital raise or a loan doesn't hide the burn. The interest paid counts as burn. Unclassified cash counts too, so spending you haven't classified yet doesn't drop out. `fxEffect` and `cashInTransit` are not burn.
+- **Net burn** (`netBurn`) is the cash the month spent outside the financing of its capital: `-(operating + investing + unclassified + interest)`. Borrowings received and repaid, intercompany borrowings included, dividends, and equity contributions stay out, so a capital raise or a loan, from a bank or from another Entity of your group, doesn't hide the burn. The interest paid counts as burn. Unclassified cash counts too, so spending you haven't classified yet doesn't drop out. `fxEffect` and `cashInTransit` are not burn.
 - **Gross burn** (`grossBurn`) is the cash out of the month, before any cash in: the sum of the accounts of the operating activity and of the `interest` category whose flows net to cash out in the month. It is never negative.
 - **Runway** (`runway.months`) is the `closingCash` of the last month served, divided by the average net burn of the last 3 full months on or before it. It is in months, to one decimal, rounded down. When that average is zero or less, the cash doesn't run out, and `months` is `null`.
 
