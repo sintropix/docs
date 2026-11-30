@@ -1,0 +1,176 @@
+---
+title: "Sintropix Cash Flow Views API: Group the Cash Flow Statement Your Way"
+sidebarTitle: "Cash flow views"
+description: "Create, replace, and delete the Cash Flow Views an Organization uses to group the cash flow categories of its statements into its own named groups, and read the cash flow statement of an Entity or of the whole Organization in one."
+---
+
+import AppLink from "/snippets/app-link.mdx"
+
+A Cash Flow View is an Organization's own way to group the [cash flow categories](/api-reference/chart-of-accounts#cash-flow-categories) of its [cash flow statement](/api-reference/reports#cash-flow-statement). Use one when your board or CFO reads cash in other groups than the three IAS 7 activities, for example **Operacional**, **No operacional**, and **Intercompañía**.
+
+<AppLink
+  url="https://app.sintropix.com/organizations/{organizationId}/settings/cash-flow-views"
+  note="The page lives in the Organization's Configuración, under Flujo de caja. Take organizationId from any Entity of the Organization."
+/>
+
+## How a View groups the statement
+
+A View has a name and an ordered list of named groups. Each group holds categories of the catalog.
+
+- **The catalog is fixed.** A View only groups the categories. It doesn't add, rename, or remove a category, and it doesn't change which category an account's cash lands in.
+- **A category sits in one group at most.** A category in no group is *ungrouped*.
+- **IFRS is the built-in grouping.** It groups by the three IAS 7 activities: `operating`, `investing`, and `financing`. It comes with every Organization and isn't a View, so you can't edit or delete it. A statement you read without `viewId` is read in IFRS.
+- **The cash is the same in every View.** A View regroups the category lines only. Each category line, `openingCash`, `closingCash`, `netChange`, `fxEffect`, `cashInTransit`, `unclassified`, and the [cash burn](/api-reference/reports#cash-burn-and-runway) are the same in every View and in IFRS.
+
+To read a statement in a View, pass `viewId` to the [cash flow statement](/api-reference/reports#cash-flow-statement) of an Entity or to the [cash flow statement of the Organization](/api-reference/reports#cash-flow-statement-of-the-organization). Each statement then returns one item in `sections` per group of the View, in the View's order, and each group lists its categories in catalog order. When the View leaves a category out, a last section with `group.kind` set to `ungrouped` holds those categories. See [Sections](/api-reference/reports#sections).
+
+## Views belong to the Organization
+
+A View belongs to the [Organization](/api-reference/organizations), not to one Entity, as its [Dimensions](/api-reference/dimensions#dimensions-belong-to-the-organization) do. The statements of every Entity of the Organization, and the statement of the whole Organization, read the same Views.
+
+- A View name is unique in the Organization. A group name is unique in its View.
+- A `viewId` of another Organization answers `404` with `CASH_FLOW_VIEW_NOT_FOUND_ERROR`.
+
+## Manage Views in the app
+
+In the app, Views are managed in **Configuración** → **Flujo de caja**, as **Grupo**. An entity's **Configuración** doesn't list the page, because Views belong to the whole Organization. An Organization with one entity has no Grupo, so that entity's **Configuración** lists **Flujo de caja**.
+
+The page is one tree. **IFRS** comes first and is read only. Each View follows with its groups, their categories, and the categories it leaves in **Sin agrupar**.
+
+- **Add a View.** Click **Nueva vista** and type the name. The new View starts as a copy of the IFRS groups.
+- **Rename.** Click the name of a View or a group to edit it.
+- **Add a group.** Click **Nuevo grupo** at the end of the View.
+- **Move a category.** Pick its group in the **Grupo** column.
+- **Delete.** **Eliminar** in the row's menu asks you to confirm. Deleting a group leaves its categories in **Sin agrupar**. Deleting a View sends the reports that used it back to IFRS.
+
+A name the View or the Organization already has is refused beside the field, for example "Ya hay un grupo llamado Operacional en esta vista."
+
+The **Flujo de caja** report of an Entity and of the Grupo has a **Vista** picker, set to **IFRS** by default. Pick a View to read the report in it, or **Administrar vistas…** to open this page. The report shows **Sin agrupar** only when one of its categories moved cash.
+
+## Routes
+
+The routes on this page live under the Organization, not under an Entity. Read the `organizationId` from the [Entity](/api-reference/entities#response-shape). The routes need the `books` permission in the Organization: `books` read for `GET`, `books` write for the other methods. An API key scoped to listed Entities can call them for the Organizations of its Entities. Any other Organization, or one where you hold no Membership, answers `404` with `ORGANIZATION_NOT_FOUND_ERROR`.
+
+## The Cash Flow View object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | UUID | View id |
+| `organizationId` | UUID | Owning Organization |
+| `name` | string | View name, unique in the Organization |
+| `groups` | array | The View's groups in order, each `{ name, categories }` |
+| `createdAt` | ISO datetime | Creation timestamp |
+| `updatedAt` | ISO datetime | Last update timestamp |
+
+In each group, `name` is a non-empty string and `categories` is an array of [cash flow categories](/api-reference/chart-of-accounts#cash-flow-categories), in catalog order. A group can have no categories.
+
+## GET /api/organizations/:organizationId/cash-flow-views
+
+List all Views of the Organization. IFRS isn't listed, because it isn't a View.
+
+- **Path param:** `organizationId` (UUID)
+- **Success response:** array of [Cash Flow View objects](#the-cash-flow-view-object)
+- **Status:** 200
+
+```bash
+curl https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/cash-flow-views \
+  -H "x-api-key: $SINTROPIX_API_KEY"
+```
+
+## GET /api/organizations/:organizationId/cash-flow-views/:cashFlowViewId
+
+Read one View.
+
+- **Path params:** `organizationId` (UUID), `cashFlowViewId` (UUID)
+- **Success response:** the [Cash Flow View object](#the-cash-flow-view-object)
+- **Status:** 200
+
+## POST /api/organizations/:organizationId/cash-flow-views
+
+Create a View with its groups.
+
+- **Path param:** `organizationId` (UUID)
+- **Body:**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | UUID | Yes | Client-supplied idempotency id. An id that already names a View answers `409` with `CASH_FLOW_VIEW_ALREADY_EXISTS_ERROR` |
+| `name` | string | Yes | View name, non-empty and unique in the Organization |
+| `groups` | array | Yes | The groups in order, each `{ name, categories }`. A group name appears once, and a category appears in one group at most. Leave a category out to keep it ungrouped |
+
+A repeated group name or a category in two groups returns `400`.
+
+- **Success response:** the created [Cash Flow View object](#the-cash-flow-view-object)
+- **Status:** 201
+
+```bash
+curl -X POST https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/cash-flow-views \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -d '{
+    "id": "33333333-3333-4333-8333-333333333333",
+    "name": "Gestión",
+    "groups": [
+      { "name": "Operacional", "categories": ["customer_receipts", "supplier_payments", "employee_payments", "other_operating"] },
+      { "name": "No operacional", "categories": ["taxes", "interest", "investment_income"] },
+      { "name": "Intercompañía", "categories": ["intercompany", "intercompany_borrowings"] }
+    ]
+  }'
+```
+
+## PUT /api/organizations/:organizationId/cash-flow-views/:cashFlowViewId
+
+Replace a View's name and groups. Send the whole View: the groups you send replace every group it had, in the order you send them, and a category you leave out becomes ungrouped. The body takes `name` and `groups`, with the rules of [`POST`](#post-/api/organizations/organizationid/cash-flow-views).
+
+- **Path params:** `organizationId` (UUID), `cashFlowViewId` (UUID)
+- **Success response:** the updated [Cash Flow View object](#the-cash-flow-view-object)
+- **Status:** 200
+
+```bash
+curl -X PUT https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/cash-flow-views/$CASH_FLOW_VIEW_ID \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -d '{
+    "name": "Gestión",
+    "groups": [
+      { "name": "Operacional", "categories": ["customer_receipts", "supplier_payments"] },
+      { "name": "Financiamiento", "categories": ["borrowings", "interest"] }
+    ]
+  }'
+```
+
+## DELETE /api/organizations/:organizationId/cash-flow-views/:cashFlowViewId
+
+Delete a View. A statement you then read with its `viewId` answers `404`. Read it without `viewId` to get IFRS.
+
+- **Path params:** `organizationId` (UUID), `cashFlowViewId` (UUID)
+- **Success response:** the deleted [Cash Flow View object](#the-cash-flow-view-object)
+- **Status:** 200
+
+```bash
+curl -X DELETE https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/cash-flow-views/$CASH_FLOW_VIEW_ID \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent"
+```
+
+## Domain error codes
+
+| Code | Status | Params | Meaning |
+| --- | --- | --- | --- |
+| `CASH_FLOW_VIEW_NOT_FOUND_ERROR` | 404 | `cashFlowViewId` | No View with this id in the Organization. The cash flow statements answer it too for an unknown `viewId` |
+| `CASH_FLOW_VIEW_ALREADY_EXISTS_ERROR` | 409 | `cashFlowViewId` | A `POST` reused the `id` of an existing View |
+| `CASH_FLOW_VIEW_NAME_ALREADY_EXISTS_ERROR` | 409 | `name` | Another View of the Organization has this name |
+
+## Status codes
+
+| Code | Meaning |
+| --- | --- |
+| 200 | Success |
+| 201 | View created |
+| 400 | Invalid body: an empty name, an unknown category, a repeated group name, or a category in two groups |
+| 401 | Unauthenticated |
+| 403 | Your Role doesn't allow this action (`PERMISSION_DENIED_ERROR`) |
+| 404 | Organization or View not found |
+| 409 | The View's `id` or name is already taken |

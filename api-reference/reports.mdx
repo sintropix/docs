@@ -588,14 +588,14 @@ curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/reports/income-statem
 
 `GET /api/entities/:entityId/reports/cash-flow`
 
-Returns the cash flow statement for the period, prepared with the direct method. It reads the entries that post to a Cash Account, a Ledger Account with the sub-type `cash`, and classifies the cash they move into operating, investing, and financing activities. Pass `groupBy` to also get one statement per month, quarter, or year.
+Returns the cash flow statement for the period, prepared with the direct method. It reads the entries that post to a Cash Account, a Ledger Account with the sub-type `cash`, and classifies the cash they move into operating, investing, and financing activities. Pass `viewId` to group the categories in a [Cash Flow View](/api-reference/cash-flow-views) of the Organization instead. Pass `groupBy` to also get one statement per month, quarter, or year.
 
 Each entry's cash lands on the entry's other accounts, classified by their [cash flow category](/api-reference/chart-of-accounts#cash-flow-categories):
 
 - A transfer between two Cash Accounts moves no flow.
 - A line on an `internal_transfer` account counts as cash in transit (`cashInTransit`): cash that left one of your accounts and hasn't reached the other yet.
 - A payment or collection allocated to an Invoice lands on the Invoice's control account, for its gross amount, VAT included. It takes the control account's category. A control account with no category follows the Invoice's direction: `customer_receipts` for a receivable Invoice, `supplier_payments` for a payable one. For example, paying a supplier 100 + 19 VAT counts as 119 in `supplier_payments`. See [Payments that settle an Invoice](#payments-that-settle-an-invoice).
-- A line on the Suspense Account, or on an account with no category and no default, lands in `unclassified`. Set a `cashFlowCategory` on the account to move it into an activity.
+- A line on the Suspense Account, or on an account with no category and no default, lands in `unclassified`. Set a `cashFlowCategory` on the account to move it into a category.
 - A card payment, cash paid from a Cash Account to a credit card account, lands by default on the card account's category, on the date the cash left the bank. Pass `groupCards=false` to see what the card bought instead. See [Card payments](#card-payments).
 
 #### Payments that settle an Invoice
@@ -632,6 +632,7 @@ Every opened part keeps the date and the entry of the bank payment, so the cash 
 | `exerciseStart` | ISO date | Yes | Start of the period |
 | `cutoffDate` | ISO date | Yes | End of the period (must be on or after `exerciseStart`) |
 | `groupBy` | enum | No | `none` (default), `month`, `quarter`, or `year` |
+| `viewId` | UUID | No | A [Cash Flow View](/api-reference/cash-flow-views) of the Entity's Organization to group the categories in. Omit it for IFRS, the three activities. An unknown View, or one of another Organization, returns `404` with `CASH_FLOW_VIEW_NOT_FOUND_ERROR`. See [Sections](#sections) |
 | `groupCards` | boolean | No | `true` (default) shows each card payment as one flow on the card account's category; `false` opens it into the [Card Charges](#card-payments) it paid. Another value returns `400` |
 | `basisId` | UUID | Conditional | Required when the Entity has at least one Basis; must be omitted otherwise |
 | `presentationCurrency` | string | No | ISO 4217 code to translate the statement into, for example `USD`. Omit it for the functional currency. See [The cash flow statement in a presentation currency](#the-cash-flow-statement-in-a-presentation-currency) |
@@ -647,15 +648,27 @@ A positive amount is cash in; a negative amount is cash out. Amounts are in the 
 | `functionalCurrency` | string | The entity's functional currency |
 | `openingCash` | integer | Balance of the Cash Accounts before `exerciseStart` |
 | `closingCash` | integer | Balance of the Cash Accounts at `cutoffDate` |
-| `netChange` | integer | Net flow of every activity plus `unclassified` |
+| `netChange` | integer | Net flow of every section plus `unclassified` |
 | `fxEffect` | integer | Effect of exchange rate changes on cash: how far the balance of the Cash Accounts moved beyond their flows. It comes from the [Revaluation Entries](/api-reference/ledger-entries#revaluation-entries) of foreign cash on [Monetary Accounts](/api-reference/chart-of-accounts#monetary-accounts), and in a translated statement also from the translation of cash at each closing rate. It is `0` when none applies |
 | `cashInTransit` | integer | Net cash moved through `internal_transfer` accounts: cash that left one of your accounts and has not reached the other |
-| `activities` | array | Always `operating`, `investing`, and `financing`, each `{ activity, total, categories }` |
+| `sections` | array | The groups of the statement, each `{ group, total, categories }`. Without `viewId`, always `operating`, `investing`, and `financing`. See [Sections](#sections) |
 | `unclassified` | object | `{ total, accounts }`: cash on accounts with no cash flow category, or on the Suspense Account |
 | `periods` | array | One statement per calendar period of `groupBy`, in date order; empty when `groupBy` is `none` |
 | `translation` | object or null | The basis of the translation; `null` in the functional currency. See [The `translation` object](#the-translation-object) |
 
-Each item in `categories` is `{ category, total, accounts }`. Every category of the activity is listed, in the order below, even at zero:
+#### Sections
+
+Each item in `sections` is `{ group, total, categories }`. `total` is the sum of its `categories`. `group` says what heads the section, by its `kind`:
+
+| `group.kind` | Other fields | When |
+| --- | --- | --- |
+| `activity` | `activity`: `operating`, `investing`, or `financing` | Without `viewId`: the three IFRS activities, always in this order |
+| `view_group` | `name`: the group's name | With `viewId`: one section per group of the [Cash Flow View](/api-reference/cash-flow-views), in the View's order |
+| `ungrouped` | none | With `viewId`, last, when the View leaves at least one category in no group |
+
+A View changes only how the categories are grouped. Every category line, `openingCash`, `closingCash`, `netChange`, `fxEffect`, `cashInTransit`, and `unclassified` are the same in every View. Each statement in `periods` has the same sections as the top level.
+
+Each item in `categories` is `{ category, total, accounts }`. Every category is listed, even at zero, in the order below. Without `viewId`, each activity lists its categories. In a View, each group lists its own categories in the same order, and the `ungrouped` section lists the rest:
 
 | Activity | Categories |
 | --- | --- |
@@ -716,7 +729,7 @@ curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/reports/cash-flow/ent
   -H "Cookie: <session-cookie>"
 ```
 
-In the app, **Flujo de caja** has an **Agrupar tarjetas** switch inside **Agrupar por**. It's on by default. Turn it off to open card payments into the charges they paid. Click a cell to open its entries. A row tagged **Vía tarjeta** is part of a card payment, and clicking it opens the entry of the card purchase. A row tagged **Vía factura** followed an Allocation to an Invoice. In **Cobros de clientes** and **Pagos a proveedores**, those rows list the control accounts of the Invoices, not their income or expense accounts.
+In the app, **Flujo de caja** has a **Vista** picker, set to **IFRS** by default. Pick a [Cash Flow View](/api-reference/cash-flow-views#manage-views-in-the-app) to read the report in it, or **Administrar vistas…** to manage the Views. In a View, the report shows **Sin agrupar** only when one of its categories moved cash. **Flujo de caja** also has an **Agrupar tarjetas** switch inside **Agrupar por**. It's on by default. Turn it off to open card payments into the charges they paid. Click a cell to open its entries. A row tagged **Vía tarjeta** is part of a card payment, and clicking it opens the entry of the card purchase. A row tagged **Vía factura** followed an Allocation to an Invoice. In **Cobros de clientes** and **Pagos a proveedores**, those rows list the control accounts of the Invoices, not their income or expense accounts.
 
 ### Cash burn and runway
 
@@ -944,6 +957,7 @@ The statement reads only the common Entries of an Entity with [Bases](/api-refer
 | `toMonth` | string | Yes | Last month, `YYYY-MM`. The statement ends on its last day. Must be on or after `fromMonth`, and the range spans at most 60 months |
 | `currency` | string | Yes | ISO 4217 code every amount is valued in, for example `CLP`. An unknown currency returns `400` with `UNKNOWN_CURRENCY_ERROR` |
 | `groupBy` | enum | No | `none` (default), `month`, `quarter`, or `year` |
+| `viewId` | UUID | No | A [Cash Flow View](/api-reference/cash-flow-views) of the Organization to group the categories in, in the group's statement, each period, and each item of `entities`. Omit it for IFRS. An unknown View, or one of another Organization, returns `404` with `CASH_FLOW_VIEW_NOT_FOUND_ERROR` |
 
 A month that isn't a calendar month, a `toMonth` before `fromMonth`, a range of more than 60 months, or an unknown `groupBy` returns `400`.
 
@@ -956,7 +970,7 @@ Every amount is valued in `currency`. An account in an `accounts` array belongs 
 | `exerciseStart` | ISO date | First day of `fromMonth` |
 | `cutoffDate` | ISO date | Last day of `toMonth` |
 | `currency` | string | The requested `currency` |
-| `openingCash`, `closingCash`, `netChange`, `cashInTransit`, `activities`, `unclassified` | | The group's statement, with the fields of the [cash flow statement](#cash-flow-statement) |
+| `openingCash`, `closingCash`, `netChange`, `cashInTransit`, `sections`, `unclassified` | | The group's statement, with the fields of the [cash flow statement](#cash-flow-statement) |
 | `fxEffect` | integer | As in the cash flow statement, plus the difference the conversion leaves on cash moved inside the group |
 | `periods` | array | One statement of the group per calendar period of `groupBy`, in date order; empty when `groupBy` is `none` |
 | `entities` | array | One item per Entity in the totals: its share of the statement, with every field of the [cash flow statement](#cash-flow-statement), `periods` included, plus `entityId` and `entityName`. Its amounts are converted into `currency`; `functionalCurrency` is the Entity's own |
@@ -975,7 +989,7 @@ curl -s "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/reports/ca
 
 <AppLink
   url="https://app.sintropix.com/organizations/{organizationId}/cash-flow?fromMonth={fromMonth}&toMonth={toMonth}&currency={currency}&groupBy={groupBy}"
-  note="The page is Flujo de caja, under Reportes in the Grupo sidebar, after KPIs. It shows the cash flow statement of every Entity together, and each account names its Entity, as in Arriendo · Andes Chile SpA. It reads the months of the current year unless you pick another range, of at most 60 months. It opens in the currency of the Entity you came from. Pick another currency in the currency chip. Next to the title, it names the date of the rates, each currency with no rate, and the Entities that leaves out. A line doesn't open its entries. Pick an Entity in the company menu to open that Entity's own Flujo de caja."
+  note="The page is Flujo de caja, under Reportes in the Grupo sidebar, after KPIs. It shows the cash flow statement of every Entity together, and each account names its Entity, as in Arriendo · Andes Chile SpA. It reads the months of the current year unless you pick another range, of at most 60 months. Pick a Cash Flow View in the Vista picker, or leave it on IFRS. It opens in the currency of the Entity you came from. Pick another currency in the currency chip. Next to the title, it names the date of the rates, each currency with no rate, and the Entities that leaves out. A line doesn't open its entries. Pick an Entity in the company menu to open that Entity's own Flujo de caja."
 />
 
 ### Open positions of the Organization
@@ -1708,5 +1722,5 @@ The workbook is built from API reads you can call yourself: the [eight-column ba
 | 400 | Invalid query parameters |
 | 401 | Unauthenticated |
 | 403 | Your Role doesn't allow this action (`PERMISSION_DENIED_ERROR`) |
-| 404 | Entity, Organization, or referenced resource not found, or the Entity is outside your Organizations |
+| 404 | Entity, Organization, or referenced resource, such as a Cash Flow View, not found, or the Entity is outside your Organizations |
 | 409 | A report in a presentation currency can't be translated. See [Translation errors](#translation-errors) |
