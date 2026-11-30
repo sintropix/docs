@@ -97,7 +97,7 @@ An approval, or a create with `approved: true`, tries to book right away. So doe
 
 ### Linking the supplier's Invoice
 
-An `invoice` Reimbursement needs its Target Invoice before it can book. Sintropix links it for you when exactly one payable Invoice of kind `invoice` of the Entity has a Partner whose tax ID is the Reimbursement's `merchantTaxId` and a `documentNumber` equal to the Reimbursement's. It tries:
+An `invoice` Reimbursement needs its Target Invoice before it can book. Sintropix links it for you when exactly one payable Invoice of kind `invoice` of the Entity has a Partner whose tax ID is the Reimbursement's `merchantTaxId` and the same `documentNumber` as the Reimbursement. Leading zeros don't count, so a Reimbursement with `001329801` links the Invoice `1329801`. Any other difference does, so `13298010` or `132980` doesn't link it. Both `documentNumber` values stay as written. It tries:
 
 - When the Reimbursement is approved, or created with `approved: true`.
 - When you edit a Reimbursement that has no Target Invoice, unless the edit sets `targetInvoiceId`.
