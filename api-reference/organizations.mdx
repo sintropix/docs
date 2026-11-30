@@ -12,7 +12,7 @@ An Organization also owns the data its Entities share, while each Entity keeps i
 
 <AppLink
   url="https://app.sintropix.com/organizations/{organizationId}/settings"
-  note="That is the Empresa page: the Organization's logo and name, and one row per Entity (Entidad legal) with its settings."
+  note="That is the Empresa page: one row per Entity (Entidad legal) with its settings, and, for staff of the Organization, its website."
 />
 
 Use this page to manage Organizations themselves. To grant, change, or revoke a User's Membership, use the [Onboarding API](/api-reference/onboarding). To move an Entity to another Organization, use [`PATCH /api/entities/:entityId/organization`](/api-reference/entities).
@@ -145,6 +145,8 @@ curl -X PATCH https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/websi
   -H "Content-Type: application/json" \
   -d '{"website": "https://www.acme.cl"}'
 ```
+
+In the app, staff of the Organization set it next to **Sitio web**, in the header of the **Empresa** page. Members without the `staff` Role don't see it.
 
 ```json
 {
