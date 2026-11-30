@@ -23,6 +23,8 @@ A **Rate Source** is the fixed set of official rates an Entity reads, one pair a
 
 An Entity in any other country has no Rate Source, so a lookup for it returns `404` with `FX_RATE_SOURCE_NOT_FOUND_ERROR`. Type the rate yourself on the line instead. On a [manual Ledger Entry](/api-reference/ledger-entries#foreign-currency-lines) or an [Invoice booking](/api-reference/invoices#foreign-currency-invoices), that means an `overrideFxRate` with its reason.
 
+An Organization can also choose the Rate Source of its group, for reading several Entities together in one presentation currency. See [`PATCH /organizations/:organizationId/group-rate-source`](/api-reference/organizations#patch-/organizations/organizationid/group-rate-source). It doesn't change the Rate Source of any Entity.
+
 There is no fallback from one Rate Source to another. If the Entity's Rate Source doesn't include a pair, the lookup returns `404` with `FX_RATE_NOT_FOUND_ERROR`, even when another source has it. For example, a Chilean Entity gets no MXN rate from Banco de México.
 
 ### Central banks against the dollar

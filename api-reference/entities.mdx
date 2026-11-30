@@ -40,7 +40,7 @@ Sintropix sets up your Entities for you: you can't create one from the client ap
 | `organizationId` | UUID | Yes | Organization the Entity belongs to |
 | `parentEntityId` | UUID or null | No | Parent Entity that controls the new Entity. It must be an Entity of the same Organization. Defaults to `null`, a root Entity. |
 
-- **Success response:** the created Entity with `organizationName`, `organizationWebsite`, and `organizationEmailDomain` (see [Response shape](#response-shape))
+- **Success response:** the created Entity with `organizationName`, `organizationWebsite`, `organizationEmailDomain`, and `organizationGroupRateSource` (see [Response shape](#response-shape))
 - **Status:** 201
 
 ```bash
@@ -62,7 +62,7 @@ curl -X POST https://api.sintropix.com/api/entities \
 
 List every Entity the caller can access. You see every Entity of each Organization you hold a Membership in, whatever your Role. Being a Superadmin adds no Entities to this list. An OAuth access token sees only the Entities of the Organization it was approved for.
 
-- **Success response:** array of Entity objects, each with `organizationName`, `organizationWebsite`, and `organizationEmailDomain` (see [Response shape](#response-shape)). Group the rows by `organizationId` to show Entities per Organization.
+- **Success response:** array of Entity objects, each with `organizationName`, `organizationWebsite`, `organizationEmailDomain`, and `organizationGroupRateSource` (see [Response shape](#response-shape)). Group the rows by `organizationId` to show Entities per Organization.
 - **Status:** 200
 
 ```bash
@@ -314,6 +314,7 @@ Every endpoint on this page that returns an Entity uses this shape:
 | `organizationName` | string | Name of that Organization. Returned by `GET /api/entities` and `POST /api/entities` only. |
 | `organizationWebsite` | string or null | Website of that Organization, as a bare domain. Read the Organization's logo from [`GET /api/organizations/:organizationId/logo`](/api-reference/organizations#get-/organizations/organizationid/logo). Returned by `GET /api/entities` and `POST /api/entities` only. |
 | `organizationEmailDomain` | string or null | That Organization's [email domain](/api-reference/organizations#patch-/organizations/organizationid/email-domain). `null` until a Superadmin sets it. Returned by `GET /api/entities` and `POST /api/entities` only. |
+| `organizationGroupRateSource` | enum or null | That Organization's [group Rate Source](/api-reference/organizations#patch-/organizations/organizationid/group-rate-source). `null` until someone chooses it. Returned by `GET /api/entities` and `POST /api/entities` only. |
 | `createdAt` | ISO datetime | Creation timestamp |
 | `updatedAt` | ISO datetime | Last update timestamp |
 
