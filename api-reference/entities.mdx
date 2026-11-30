@@ -12,7 +12,7 @@ An Entity can have a parent Entity that controls it, and the Entities it control
 
 <AppLink
   url="https://app.sintropix.com/{entityId}/home"
-  note="Its settings are in its row on the Empresa page of its Organization, at /organizations/{organizationId}/settings. Take organizationId from the Entity."
+  note="Its settings are in its row on the table on the Empresa page of its Organization, at /organizations/{organizationId}/settings. Take organizationId from the Entity."
 />
 
 ## POST /api/entities
@@ -117,6 +117,8 @@ curl -X PATCH https://api.sintropix.com/api/entities/$ENTITY_ID \
   -d '{"name": "Acme SpA Updated"}'
 ```
 
+In the app, the **Empresa** page of the Organization lists one row per Entity, with the columns **Entidad legal**, **ID fiscal**, **País**, **Moneda funcional**, **Fecha de bloqueo**, and **Inicio del año fiscal**. Click a value, or the pencil that shows when you point at an empty one, to edit it in place. Press Enter or click away to save it, and press Esc to discard it. Each value saves on its own. When Sintropix refuses a value, the row keeps what you typed and states the reason below it. Once the Entity has had a Ledger Entry, **País** and **Moneda funcional** show a crossed-out pencil, and the pencil in **ID fiscal** opens the tax ID correction below.
+
 ## POST /api/entities/:entityId/tax-id-correction
 
 Correct the tax ID of an Entity that already has Ledger Entries. Once an Entity has had a Ledger Entry, [`PATCH /api/entities/:entityId`](#patch-/api/entities/entityid) refuses a new `taxId`. Use this endpoint when the Entity was set up with a wrong or placeholder tax ID. The `country` and `currency` can't be corrected this way, and the Ledger Entries and their amounts don't change.
@@ -171,7 +173,7 @@ curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/tax-id-correctio
   -d '{"taxId": "76.354.772-8"}'
 ```
 
-In the app, open the Entity's row on the **Empresa** page of its Organization. When the **ID fiscal** field is locked, click **Corregir ID fiscal**, enter the correct tax ID and a reason, and click **Revisar consecuencias**. The dialog lists what changes under **Cambia** and what doesn't under **No cambia**. Nothing is written until you click **Confirmar corrección**.
+In the app, find the Entity's row on the **Empresa** page of its Organization. Once the Entity has had a Ledger Entry, click the pencil in its **ID fiscal** cell to open **Corregir ID fiscal**. Enter the correct tax ID and a reason, and click **Revisar consecuencias**. The dialog lists what changes under **Cambia** and what doesn't under **No cambia**. Nothing is written until you click **Confirmar corrección**.
 
 ## PATCH /api/entities/:entityId/ledger-lock-date
 
@@ -195,6 +197,8 @@ curl -X PATCH https://api.sintropix.com/api/entities/$ENTITY_ID/ledger-lock-date
   -d '{"ledgerLockDate": "2026-01-31"}'
 ```
 
+In the app, set it in the **Fecha de bloqueo** column of the Entity's row on the **Empresa** page of its Organization. Empty the date to lift the lock. A date on or after a Scheduled Entry's Entry Date is refused on the row, which keeps the date you typed.
+
 ## PATCH /api/entities/:entityId/fiscal-year-start
 
 Set the month the Entity's Fiscal Year starts in. The Fiscal Year is the twelve months over which the Entity measures its result. It starts on day 1 of the start month, and every Entity starts in January until you change it.
@@ -214,7 +218,7 @@ The Fiscal Year decides where income and expense accounts restart at zero, and w
 - While the Entity has a [ledger lock date](#patch-/api/entities/entityid/ledger-lock-date), the start can't change. The request returns `409` with `ENTITY_FISCAL_YEAR_START_LOCKED_ERROR`, and `params.ledgerLockDate` names the lock date. Clear the lock date, set the start, and set the lock date again.
 - A new start re-cuts every past Fiscal Year, so every report reads the earlier years with the new start too.
 
-In the app, set it in the Entity's row on the **Empresa** page of its Organization, under **Inicio del año fiscal**.
+In the app, set it in the Entity's row on the **Empresa** page of its Organization, under **Inicio del año fiscal**. While the Entity has a lock date, the month shows a crossed-out pencil: empty **Fecha de bloqueo** first, pick the month, and set the lock date again.
 
 ```bash
 curl -X PATCH https://api.sintropix.com/api/entities/$ENTITY_ID/fiscal-year-start \

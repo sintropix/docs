@@ -47,7 +47,7 @@ The `open` parameter is the universal convention: whichever list page you are on
 | API resource | App URL | Notes |
 | --- | --- | --- |
 | Entity | `/{entityId}/home` | The Entity dashboard. `/organizations/{organizationId}/home` is **Inicio** in **Grupo**, the [dashboard of every Entity together](/api-reference/reports#home-dashboard-of-the-organization). Its settings are in its row on the Organization's Empresa page. |
-| Organization | `/organizations/{organizationId}/settings` | The Empresa page: the Organization's logo and name, and one row per Entity (**Entidades legales**) with its settings. |
+| Organization | `/organizations/{organizationId}/settings` | The Empresa page: one row per Entity (**Entidad legal**) with its settings, and, for staff of the Organization, its **Sitio web**. |
 | Ledger Entry | `/{entityId}/entries/{entryId}` | Full-page detail. The list is `/{entityId}/entries`. `/{entityId}/entries/{entryId}/copy` opens the new-entry form prefilled from that entry, dated today; nothing posts until the user clicks **Crear**. To open a Translation Entry from a translated General Ledger on an Entity with Bases, add `basisId={basisId}`. |
 | Invoice, `direction: receivable` | `/{entityId}/invoices?open={invoiceId}` | AR documents. Pick the page from the `direction` field. |
 | Invoice, `direction: payable` | `/{entityId}/bills?open={invoiceId}` | AP documents. |
