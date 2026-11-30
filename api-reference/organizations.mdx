@@ -1,7 +1,7 @@
 ---
 title: "Sintropix Organizations API: Group Entities for Access"
 sidebarTitle: "Organizations"
-description: "Create, rename, list, and delete Organizations, the groups of Entities that Organization Memberships grant access to. Set an Organization's website and email domain, read its logo, list its members, and read your own Role in it."
+description: "Create, rename, list, and delete Organizations, the groups of Entities that Organization Memberships grant access to. Set an Organization's website, email domain, and group Rate Source, read its logo, list its members, and read your own Role in it."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
@@ -12,13 +12,13 @@ An Organization also owns the data its Entities share, while each Entity keeps i
 
 <AppLink
   url="https://app.sintropix.com/organizations/{organizationId}/settings"
-  note="That is the Empresa page: one row per Entity (Entidad legal) with its settings, and, for staff of the Organization, its website."
+  note="That is the Empresa page: one row per Entity (Entidad legal) with its settings, the Rate Source of the group under Tipos de cambio del grupo, and, for staff of the Organization, its website."
 />
 
 Use this page to manage Organizations themselves. To grant, change, or revoke a User's Membership, use the [Onboarding API](/api-reference/onboarding). To move an Entity to another Organization, use [`PATCH /api/entities/:entityId/organization`](/api-reference/entities).
 
 <Warning>
-  Every route below except `GET /organizations`, [`PATCH /organizations/:organizationId/website`](#patch-/organizations/organizationid/website), [`GET /organizations/:organizationId/logo`](#get-/organizations/organizationid/logo), and [`GET /organizations/:organizationId/role`](#get-/organizations/organizationid/role) is restricted to a Superadmin, and only from a signed-in browser session. A request that carries an API key or an OAuth access token receives `403` with `SUPERADMIN_SESSION_REQUIRED`, even when a Superadmin owns it. Any other signed-in User receives `403` with `SUPERADMIN_REQUIRED`.
+  Every route below except `GET /organizations`, [`PATCH /organizations/:organizationId/website`](#patch-/organizations/organizationid/website), [`PATCH /organizations/:organizationId/group-rate-source`](#patch-/organizations/organizationid/group-rate-source), [`GET /organizations/:organizationId/logo`](#get-/organizations/organizationid/logo), and [`GET /organizations/:organizationId/role`](#get-/organizations/organizationid/role) is restricted to a Superadmin, and only from a signed-in browser session. A request that carries an API key or an OAuth access token receives `403` with `SUPERADMIN_SESSION_REQUIRED`, even when a Superadmin owns it. Any other signed-in User receives `403` with `SUPERADMIN_REQUIRED`.
 </Warning>
 
 A Superadmin is a User Sintropix designates to manage access. No API route grants Superadmin. Being a Superadmin does not open any Entity's books: a Superadmin reads and writes an Entity only through a Membership of its Organization, like any other User.
@@ -81,6 +81,7 @@ Create an empty Organization. Add Entities to it by creating them with its `orga
 | `name` | string | Organization name, trimmed |
 | `website` | string or null | The Organization's website, stored as a bare lowercase domain (`acme.cl`). `null` until staff [set it](#patch-/organizations/organizationid/website). |
 | `emailDomain` | string or null | The Organization's [email domain](#patch-/organizations/organizationid/email-domain). `null` until a Superadmin sets it. |
+| `groupRateSource` | enum or null | The [Rate Source of the group](#patch-/organizations/organizationid/group-rate-source), one of the [`rateSource` values](/api-reference/fx-rates#rate-sources). `null` until someone chooses it: the group then reads the Rate Source of its parent's country. |
 | `createdAt` | ISO datetime | Creation timestamp |
 
 ```bash
@@ -96,6 +97,7 @@ curl -X POST https://api.sintropix.com/api/organizations \
   "name": "Grupo Acme",
   "website": null,
   "emailDomain": null,
+  "groupRateSource": null,
   "createdAt": "2026-09-26T12:00:00.000Z"
 }
 ```
@@ -115,7 +117,7 @@ curl https://api.sintropix.com/api/organizations/$ORGANIZATION_ID \
 
 Rename an Organization. The body and validation rules match `POST /organizations`.
 
-**Response** `200`: the renamed Organization (`id`, `name`, `website`, `emailDomain`, `createdAt`).
+**Response** `200`: the renamed Organization (`id`, `name`, `website`, `emailDomain`, `groupRateSource`, `createdAt`).
 
 ```bash
 curl -X PATCH https://api.sintropix.com/api/organizations/$ORGANIZATION_ID \
@@ -137,7 +139,7 @@ Set or clear the website Sintropix reads the Organization's logo from. The app s
 | --- | --- | --- | --- |
 | `website` | string or null | Yes | A domain or a URL. Sintropix keeps only the host, lowercased and without `www.`: `https://www.Acme.cl/contacto` is stored as `acme.cl`. A value that is not a domain is refused with `400`, with the validation issue `WEBSITE_INVALID_ERROR`. Send `null` to clear the website. |
 
-**Response** `200`: the Organization (`id`, `name`, `website`, `emailDomain`, `createdAt`).
+**Response** `200`: the Organization (`id`, `name`, `website`, `emailDomain`, `groupRateSource`, `createdAt`).
 
 ```bash
 curl -X PATCH https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/website \
@@ -154,9 +156,53 @@ In the app, staff of the Organization set it next to **Sitio web**, in the heade
   "name": "Grupo Acme",
   "website": "acme.cl",
   "emailDomain": "acme.sintropix.com",
+  "groupRateSource": null,
   "createdAt": "2026-09-26T12:00:00.000Z"
 }
 ```
+
+## PATCH `/organizations/:organizationId/group-rate-source`
+
+Choose the Rate Source of the Organization's group, or return it to the default. Each Entity reads the [Rate Source of its own country](/api-reference/fx-rates#rate-sources). The group's Rate Source is the one Sintropix uses when it reads several Entities of the Organization together in one presentation currency.
+
+When `groupRateSource` is `null`, the group reads the Rate Source of its parent's country. The parent is the top-level Parent Entity: an Entity with no parent of its own that is the parent of at least one other Entity. That default applies only when the Organization has exactly one top-level Parent Entity and its country has a Rate Source. Otherwise, the group has no Rate Source until you choose one here. For example, choose one when the Organization holds two separate groups, when none of its Entities has a parent, or when the parent is in a country with no Rate Source.
+
+- Anyone who writes the Organization's books can call it, from a session or an API key: the `staff` and `client` Roles. A `viewer` receives `403` with `PERMISSION_DENIED_ERROR`, and a User outside the Organization receives `404` with `ORGANIZATION_NOT_FOUND_ERROR`.
+- An API key [scoped to listed Entities](/guides/api-keys#key-scope) receives `403` with `PERMISSION_DENIED_ERROR`.
+
+**Body.** Unknown keys are rejected with `400`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `groupRateSource` | enum or null | Yes | One of `banco_central_de_chile`, `banco_de_mexico`, `banco_central_do_brasil`, `superintendencia_financiera_de_colombia`, `superintendencia_de_banca_seguros_y_afp`, or `central_banks_against_usd`. See [Rate Sources](/api-reference/fx-rates#rate-sources). Any other value is refused with `400`. Send `null` to return to the default, the Rate Source of the parent's country. |
+
+**Response** `200`: the Organization (`id`, `name`, `website`, `emailDomain`, `groupRateSource`, `createdAt`).
+
+The change is recorded in the Organization's [Audit Trail](/api-reference/audit-trail), under **Empresa**.
+
+```bash
+curl -X PATCH https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/group-rate-source \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"groupRateSource": "banco_de_mexico"}'
+```
+
+```json
+{
+  "id": "7c1e4b2a-3d5f-4a6b-8c9d-0e1f2a3b4c5d",
+  "name": "Grupo Acme",
+  "website": "acme.cl",
+  "emailDomain": "acme.sintropix.com",
+  "groupRateSource": "banco_de_mexico",
+  "createdAt": "2026-09-26T12:00:00.000Z"
+}
+```
+
+In the app, choose it in **Tipos de cambio del grupo**, in the header of the **Empresa** page. While nothing is chosen, the field reads **Según el país de la matriz**, and picking that option returns to the default. A `viewer` sees the value with a crossed-out pencil and can't change it.
+
+<Note>
+  Consolidated reports don't read this setting yet. Until they do, pass `presentationRates` to a [consolidated report](/api-reference/consolidation#scope-currency-and-rates) as before.
+</Note>
 
 ## GET `/email-domains/open`
 
@@ -190,7 +236,7 @@ In the staff panel, open the Organization and pick the domain among the open one
 - A domain that isn't open is refused with `409` (`EMAIL_DOMAIN_NOT_OPEN_ERROR`): it isn't set up to receive email, or another Organization holds it. `params.emailDomain` names it. The domain the Organization already holds is accepted.
 - Once a Mailbox lives at the Organization's domain, the domain can't change. A change is refused with `409` (`EMAIL_DOMAIN_IN_USE_ERROR`).
 
-**Response** `200`: the Organization (`id`, `name`, `website`, `emailDomain`, `createdAt`).
+**Response** `200`: the Organization (`id`, `name`, `website`, `emailDomain`, `groupRateSource`, `createdAt`).
 
 ```bash
 curl -X PATCH https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/email-domain \
@@ -289,9 +335,9 @@ curl https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/members \
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `ORGANIZATION_NOT_FOUND_ERROR` | `404` | No Organization has this id, or you are not a member of it on the website, logo, and role routes. |
+| `ORGANIZATION_NOT_FOUND_ERROR` | `404` | No Organization has this id, or you are not a member of it on the website, group Rate Source, logo, and role routes. |
 | `ORGANIZATION_LOGO_NOT_FOUND_ERROR` | `404` | The Organization has no `website`, or its site shows no usable icon. |
-| `PERMISSION_DENIED_ERROR` | `403` | On the website route: the caller is not `staff` in the Organization, or uses an API key scoped to listed Entities. On the role route: the caller uses an API key scoped to listed Entities. |
+| `PERMISSION_DENIED_ERROR` | `403` | On the website route: the caller is not `staff` in the Organization, or uses an API key scoped to listed Entities. On the group Rate Source route: the caller is a `viewer`, or uses an API key scoped to listed Entities. On the role route: the caller uses an API key scoped to listed Entities. |
 | `ORGANIZATION_NAME_ALREADY_EXISTS_ERROR` | `409` | Another Organization already uses this name, ignoring case. |
 | `ORGANIZATION_NOT_EMPTY_ERROR` | `409` | The Organization still holds data, such as an Entity, a Group Account, or a Dimension. |
 | `ORGANIZATION_HAS_INTEGRATIONS_ERROR` | `409` | The Organization holds an [Integration](/api-reference/integrations), a Mailbox included. |
@@ -307,7 +353,7 @@ curl https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/members \
 | `200` | Success on `GET` and `PATCH`, including the logo PNG on `GET /organizations/:organizationId/logo`. |
 | `201` | Organization created. |
 | `204` | Success on `DELETE`. |
-| `400` | Validation error, including a blank or too-long name, an invalid website (`WEBSITE_INVALID_ERROR`), or an `:organizationId` that is not a UUID. |
-| `403` | Caller is not a Superadmin (`SUPERADMIN_REQUIRED`), the request carries an API key or token (`SUPERADMIN_SESSION_REQUIRED`), or the caller can't set the website (`PERMISSION_DENIED_ERROR`). |
+| `400` | Validation error, including a blank or too-long name, an invalid website (`WEBSITE_INVALID_ERROR`), a `groupRateSource` that is not a Rate Source, or an `:organizationId` that is not a UUID. |
+| `403` | Caller is not a Superadmin (`SUPERADMIN_REQUIRED`), the request carries an API key or token (`SUPERADMIN_SESSION_REQUIRED`), or the caller can't set the website or the group Rate Source (`PERMISSION_DENIED_ERROR`). |
 | `404` | Organization not found, or the Organization has no logo (`ORGANIZATION_LOGO_NOT_FOUND_ERROR`). |
 | `409` | Duplicate name, the Organization still holds data or an Integration, or the email domain isn't open or can't change. |

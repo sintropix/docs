@@ -47,7 +47,7 @@ El parámetro `open` es la convención universal: en cualquier página de listad
 | Recurso de la API | URL en la aplicación | Notas |
 | --- | --- | --- |
 | Entidad | `/{entityId}/home` | El panel de la Entidad. `/organizations/{organizationId}/home` es **Inicio** en **Grupo**, el [panel de todas las Entidades juntas](/api-reference/reports#home-dashboard-of-the-organization). Sus ajustes están en su fila de la página Empresa de la Organización. |
-| Organización | `/organizations/{organizationId}/settings` | La página Empresa: una fila por Entidad (**Entidad legal**) con sus ajustes y, para el staff de la Organización, su **Sitio web**. |
+| Organización | `/organizations/{organizationId}/settings` | La página Empresa: una fila por Entidad (**Entidad legal**) con sus ajustes, la fuente de tipos de cambio del grupo en **Tipos de cambio del grupo** y, para el staff de la Organización, su **Sitio web**. |
 | Asiento contable | `/{entityId}/entries/{entryId}` | Detalle a página completa. El listado es `/{entityId}/entries`. `/{entityId}/entries/{entryId}/copy` abre el formulario de asiento nuevo con los datos de ese asiento y la fecha de hoy; nada se contabiliza hasta que el usuario hace clic en **Crear**. Para abrir un ajuste por conversión desde un Libro mayor convertido en una entidad con bases contables, agrega `basisId={basisId}`. |
 | Factura, `direction: receivable` | `/{entityId}/invoices?open={invoiceId}` | Documentos por cobrar. Elige la página según el campo `direction`. |
 | Factura, `direction: payable` | `/{entityId}/bills?open={invoiceId}` | Documentos por pagar. |
