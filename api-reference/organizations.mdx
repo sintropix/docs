@@ -200,9 +200,7 @@ curl -X PATCH https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/group
 
 In the app, choose it in **Tipos de cambio del grupo**, in the header of the **Empresa** page. While nothing is chosen, the field reads **Según el país de la matriz**, and picking that option returns to the default. A `viewer` sees the value with a crossed-out pencil and can't change it.
 
-<Note>
-  Consolidated reports don't read this setting yet. Until they do, pass `presentationRates` to a [consolidated report](/api-reference/consolidation#scope-currency-and-rates) as before.
-</Note>
+The [consolidated reports](/api-reference/consolidation#translation-in-consolidated-reports) translate every Entity that keeps another functional currency through this Rate Source. While the group has none, a consolidated report in such a currency answers `409` with `GROUP_RATE_SOURCE_MISSING_ERROR`, and so does opening one of its Translation Entries with `isConsolidatedView=true`.
 
 ## GET `/email-domains/open`
 
