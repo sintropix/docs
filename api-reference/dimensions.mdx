@@ -34,7 +34,7 @@ The page is one tree. Each Dimension is a row you fold with its chevron, and its
 - **Add a value.** Click **+ Nuevo valor** at the end of the Dimension. Type the code, press Tab, and type the name. Press Enter to save, and the row stays open for the next value. Press Esc to close it.
 - **Edit.** Edit a value's code and name together in its row, or a Dimension's name in its row. To place a value under another value, use **Mover a otro valor**.
 - **Search.** The search box keeps the Dimensions whose name matches, with all their values, and the values whose code or name matches, under their Dimension.
-- **Delete.** **Eliminar** asks you to confirm. If the Dimension still has values, or a line carries the value, the dialog shows why it can't be deleted, and nothing is removed.
+- **Delete.** **Eliminar** asks you to confirm. If the Dimension still has values, the Buk integration uses it for its cost centers, or a line carries the value, the dialog shows why it can't be deleted, and nothing is removed.
 
 If a change is refused, for example a code the Dimension already has, the reason shows under the row and your draft stays, so you can fix it.
 
@@ -157,7 +157,7 @@ curl -X PATCH https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/dimen
 
 ## DELETE /api/organizations/:organizationId/dimensions/:dimensionId
 
-Delete a Dimension. A Dimension that has values cannot be deleted. Deleting a Dimension removes it from every Group Account that [requires it](#required-dimensions).
+Delete a Dimension. A Dimension that has values cannot be deleted, and neither can one that a [Buk payroll config](/api-reference/integrations#cost-centers) uses for its cost centers. Deleting a Dimension removes it from every Group Account that [requires it](#required-dimensions).
 
 - **Path params:** `organizationId` (UUID), `dimensionId` (UUID)
 - **Success response:** the deleted Dimension (same shape as the list response)
@@ -272,6 +272,7 @@ curl -X DELETE https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/dime
 | `DIMENSION_ALREADY_EXISTS_ERROR` | Dimension id already used |
 | `DIMENSION_NAME_ALREADY_EXISTS_ERROR` | Dimension name already in use in the Organization |
 | `DIMENSION_HAS_VALUES_ERROR` | Cannot delete a Dimension that has values |
+| `DIMENSION_IN_USE_ERROR` | Cannot delete a Dimension that a Buk payroll config uses for its cost centers. `params.dimensionId` |
 | `DIMENSION_VALUE_NOT_FOUND_ERROR` | Dimension Value does not exist |
 | `DIMENSION_VALUE_ALREADY_EXISTS_ERROR` | Dimension Value id already used |
 | `DIMENSION_VALUE_CODE_ALREADY_EXISTS_ERROR` | Code already in use for this Dimension |

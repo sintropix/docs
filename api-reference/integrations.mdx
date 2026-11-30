@@ -1879,12 +1879,13 @@ You set it up once per Empresa:
 
 1. **Link the Empresa to an Entity**, with the first month to centralize. An Empresa feeds one Entity, and an Entity takes the payroll of one Empresa.
 2. **Choose the accounting mode**: **Agrupado** or **Por persona**. See [Agrupado or Por persona](#agrupado-or-por-persona).
-3. **Turn on the bridge of the leyes sociales**, if you use one. See [The Puente Leyes Sociales](#the-puente-leyes-sociales).
-4. **Map the Buk account codes** to Ledger Accounts of the Entity. See [Account mappings](#account-mappings).
+3. **Choose the cost center Dimension**, if you book payroll by cost center. See [Cost centers](#cost-centers).
+4. **Turn on the bridge of the leyes sociales**, if you use one. See [The Puente Leyes Sociales](#the-puente-leyes-sociales).
+5. **Map the Buk account codes** to Ledger Accounts of the Entity. See [Account mappings](#account-mappings).
 
 Then centralize each pending month.
 
-In the app, open the Buk Integration's panel in **Configuración → Integraciones**. Under **Centralización de remuneraciones**, each Empresa shows **Vincular** until you link it: pick its Entity and the month to start from (**Desde el mes** and **Año**). A linked Empresa shows **Centraliza en *Entity* desde *month***, with **Modo de centralización**, **Puente de Leyes Sociales**, **Mapeo de cuentas**, and its months under **Pendientes** and **Centralizados**. **Desvincular** unlinks the Empresa. The Entries it already booked stay in the books.
+In the app, open the Buk Integration's panel in **Configuración → Integraciones**. Under **Centralización de remuneraciones**, each Empresa shows **Vincular** until you link it: pick its Entity and the month to start from (**Desde el mes** and **Año**). A linked Empresa shows **Centraliza en *Entity* desde *month***, with **Modo de centralización**, **Dimensión de centro de costo**, **Puente de Leyes Sociales**, **Mapeo de cuentas**, and its months under **Pendientes** and **Centralizados**. **Desvincular** unlinks the Empresa. The Entries it already booked stay in the books.
 
 Every route lives under `/api/organizations/:organizationId/integrations/:integrationId/buk/configs`. Any member of the Organization can read the configs, the mappings, and the months. Linking, changing, or unlinking an Empresa, replacing its mappings, and centralizing a month need the `books` write permission, which a `client` or `staff` caller holds. An API key scoped to listed Entities reads only the configs of its own Entities and can't write any of them: it gets `403` with `PERMISSION_DENIED_ERROR`. Erwin can run the same routes for you: he previews a month, asks you to approve the mappings and the Entry, and books it only after you approve.
 
@@ -1892,12 +1893,31 @@ Every route lives under `/api/organizations/:organizationId/integrations/:integr
 
 | Mode | What Sintropix reads | What it books |
 | --- | --- | --- |
-| `grouped` (**Agrupado**, the default) | Buk's accounting export (`/accounting/export`): the payroll voucher of the month, with one row per account of the Empresa's chart in Buk and cost center | One line per Ledger Account, Partner, and side. No worker is read, stored, or booked, and neither is the cost center: Sintropix keeps only each row's code, concept, and amount before it adds the totals |
+| `grouped` (**Agrupado**, the default) | Buk's accounting export (`/accounting/export`): the payroll voucher of the month, with one row per account of the Empresa's chart in Buk and cost center | One line per Ledger Account, Partner, cost center, and side. No worker is read, stored, or booked: Sintropix keeps only each row's code, concept, cost center, and amount before it adds the totals. The cost center books only when you [choose its Dimension](#cost-centers) |
 | `detailed` (**Por persona**) | Buk's per-person accounting export (`/accounting/export_detail`): each worker's lines | Each worker as the [Partner](/api-reference/partners) of their lines. Sintropix finds the Partner by the worker's RUT among the Organization's Partners |
 
 In `grouped` mode Sintropix never asks Buk for the per-person export. Use `detailed` only when you need each worker's balance in the books. Each worker then needs exactly one Partner with their RUT, or the month is refused with `BUK_PAYROLL_WORKERS_UNMATCHED_ERROR`.
 
 You can change the mode at any time. A month already centralized keeps the mode it was booked with.
+
+#### Cost centers
+
+Buk's grouped export names a cost center (`CENTRO DE COSTOS`) on each expense row, and none on the liability rows. To book your payroll expense by cost center, choose the [Dimension](/api-reference/dimensions) of the Organization that holds your cost centers in `costCenterDimensionId` (**Dimensión de centro de costo** in the app). Each of its values must use the Buk cost center as its code.
+
+Centralizing then tags each line with the value whose code is the row's cost center, and books one line per Ledger Account, Partner, cost center, and side:
+
+| Buk row | Entry line |
+| --- | --- |
+| `CODIGO 4201-01`, cost center `100500`, debit 1,000,000 | `4201-01`, *Centro de costo: 100500*, debit 1,000,000 |
+| `CODIGO 4201-01`, cost center `100501`, debit 500,000 | `4201-01`, *Centro de costo: 100501*, debit 500,000 |
+| `CODIGO 2105-02`, no cost center, credit 1,500,000 | `2105-02`, no Dimension Value, credit 1,500,000 |
+
+- **No Dimension.** With `costCenterDimensionId` set to `null`, the default, every line books with no Dimension Value.
+- **Rows with no cost center**, such as the liabilities, book with no Dimension Value. So does the [bridge Entry](#the-puente-leyes-sociales).
+- **A missing value.** When the month names a cost center that no value of the Dimension has as its code, the whole month is refused with `BUK_PAYROLL_COST_CENTERS_NOT_FOUND_ERROR`, and nothing is booked. `params.costCenterCodes` lists every missing code. Create those values in the Dimension, with the cost center as the code, and centralize again. In the app, **Centralizar** names the missing codes, for example *Buk usa en octubre de 2026 centros de costo que la dimensión no tiene: 100501. Créalos con esos códigos y vuelve a centralizar.*
+- **Por persona.** The `detailed` mode doesn't read cost centers yet, so its lines book with no Dimension Value even when you choose a Dimension.
+
+A Dimension that a config uses can't be deleted: the delete answers `409` with `DIMENSION_IN_USE_ERROR`. Choose **Sin centro de costo**, or send `costCenterDimensionId: null`, first.
 
 #### The Puente Leyes Sociales
 
@@ -1927,7 +1947,7 @@ The months run from the config's start month to the current month, in Chile time
 - **Pending** months run oldest first, so the next one to centralize leads.
 - **Centralized** months run newest first. A month stays centralized while its Entry, or its bridge Entry, is still active. When you [unbook](/api-reference/ledger-entries#delete-/api/entities/entityid/ledger/entries/entryid) or [reverse](/api-reference/ledger-entries#post-/api/entities/entityid/ledger/entries/entryid/reverse) both, the month returns to pending, and you can centralize it again. In the app, a month whose Entry you voided but whose bridge is still active says *Asiento anulado; anula también el puente para centralizar de nuevo*.
 
-Centralizing a month checks that the month is open, that Buk holds rows for it, that its debits equal its credits, that it isn't centralized yet, and that every code and concept has a mapping. It then books `Centralización Remuneraciones <Entity> <Mes> <Año>`, dated the last day of the month, with one line per Ledger Account, Partner, and side. Cost centers are not read yet, so every line books with no Dimension Value.
+Centralizing a month checks that the month is open, that Buk holds rows for it, that its debits equal its credits, that it isn't centralized yet, and that every code and concept has a mapping. It then books `Centralización Remuneraciones <Entity> <Mes> <Año>`, dated the last day of the month, with one line per Ledger Account, Partner, cost center, and side. With a [cost center Dimension](#cost-centers), it also checks that the Dimension has a value for every cost center of the month.
 
 When a code has no mapping, the month is refused with `BUK_PAYROLL_UNMAPPED_CONCEPTS_ERROR`. `params.unmappedConcepts` lists each code, concept, side, total, and row count, so you can map them and try again. In the app, **Centralizar** shows the missing codes with **Mapear estos códigos**.
 
@@ -1948,6 +1968,7 @@ Send `?dryRun=true` to preview the Entries of a month. The answer is the same, w
 | `useSocialSecurityBridge` | boolean | Whether centralizing also books the [Puente Leyes Sociales](#the-puente-leyes-sociales). |
 | `bridgeControlAccountId` | uuid \\| null | The bridge's control account, a Ledger Account of the Entity. Required when `useSocialSecurityBridge` is `true`. |
 | `bridgePartnerId` | uuid \\| null | The Partner of the bridge's control line, such as Previred. |
+| `costCenterDimensionId` | uuid \\| null | The Dimension whose values carry Buk's cost centers, matched by code. `null` books no cost center. See [Cost centers](#cost-centers). |
 | `createdAt`, `updatedAt` | ISO datetime | Timestamps. |
 
 #### GET `/integrations/:integrationId/buk/configs`
@@ -1977,6 +1998,7 @@ Link an Empresa to an Entity. Sintropix checks with Buk that the key still reach
 | `useSocialSecurityBridge` | boolean | No | Defaults to `false`. |
 | `bridgeControlAccountId` | uuid \\| null | No | Required when `useSocialSecurityBridge` is `true`. |
 | `bridgePartnerId` | uuid \\| null | No | A Partner of the Organization. |
+| `costCenterDimensionId` | uuid \\| null | No | A Dimension of the Organization. Defaults to `null`. See [Cost centers](#cost-centers). |
 
 **Response:** `201` with the [config](#the-buk-payroll-config-object).
 
@@ -1999,7 +2021,7 @@ curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/integ
 
 `PUT /api/organizations/:organizationId/integrations/:integrationId/buk/configs/:configId`
 
-Change how an Empresa is centralized. Send any of `accountingMode`, `startYear`, `startMonth`, `useSocialSecurityBridge`, `bridgeControlAccountId`, and `bridgePartnerId`. Each field you send replaces the stored one. The Empresa and the Entity can't change: unlink the Empresa and link it again instead.
+Change how an Empresa is centralized. Send any of `accountingMode`, `startYear`, `startMonth`, `costCenterDimensionId`, `useSocialSecurityBridge`, `bridgeControlAccountId`, and `bridgePartnerId`. Each field you send replaces the stored one. The Empresa and the Entity can't change: unlink the Empresa and link it again instead.
 
 **Response:** the updated [config](#the-buk-payroll-config-object).
 
@@ -2109,6 +2131,7 @@ curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/integ
 | `404` | `BUK_PAYROLL_ENTITY_NOT_FOUND_ERROR` | The Entity isn't of the Organization. `params.entityId` |
 | `404` | `BUK_PAYROLL_LEDGER_ACCOUNT_NOT_FOUND_ERROR` | A mapping or the bridge names a Ledger Account outside the config's Entity. `params.ledgerAccountId` |
 | `404` | `BUK_PAYROLL_PARTNER_NOT_FOUND_ERROR` | A mapping or the bridge names a Partner outside the Organization. `params.partnerId` |
+| `404` | `BUK_PAYROLL_DIMENSION_NOT_FOUND_ERROR` | `costCenterDimensionId` names a Dimension outside the Organization. `params.dimensionId` |
 | `409` | `BUK_PAYROLL_CONFIG_ALREADY_EXISTS_ERROR` | A config with that `id` already exists. `params.configId` |
 | `409` | `BUK_PAYROLL_COMPANY_ALREADY_LINKED_ERROR` | The Empresa is already linked to an Entity. `params.providerAccountId` |
 | `409` | `BUK_PAYROLL_ENTITY_ALREADY_LINKED_ERROR` | The Entity already takes the payroll of another Empresa. `params.entityId` |
@@ -2120,6 +2143,7 @@ curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/integ
 | `422` | `BUK_PAYROLL_MONTH_EMPTY_ERROR` | Buk holds no payroll of the Empresa in that month. `params: { year, month }` |
 | `422` | `BUK_PAYROLL_UNBALANCED_ERROR` | The month's debits and credits in Buk differ. Fix it in Buk. `params: { year, month, debitTotal, creditTotal }` |
 | `422` | `BUK_PAYROLL_UNMAPPED_CONCEPTS_ERROR` | Some codes and concepts have no mapping. `params: { year, month, unmappedConcepts }`, each `{ bukAccountCode, concept, side, totalAmount, rowCount }` |
+| `422` | `BUK_PAYROLL_COST_CENTERS_NOT_FOUND_ERROR` | The month names cost centers that no value of the config's Dimension has as its code. `params: { year, month, dimensionId, costCenterCodes }` |
 | `422` | `BUK_PAYROLL_WORKERS_UNMATCHED_ERROR` | `detailed` mode only: some workers' RUTs match no Partner of the Organization, or more than one. `params: { year, month, unmatchedWorkerRuts }` |
 
 
