@@ -384,21 +384,23 @@ Returns the balance sheet on one date. The report reads the [Fiscal Year](#the-f
 | `functionalCurrency` | string | The entity's functional currency |
 | `presentationCurrency` | string | Currency the amounts are in |
 | `translation` | object or null | The basis of the translation; `null` in the functional currency. See [The `translation` object](#the-translation-object) |
-| `accountGroups` | array | Account Groups in code-prefix order, each `{ id, parentGroupId, codePrefix, name }` |
 | `assets` | object | `{ accounts, total }` |
 | `liabilities` | object | `{ accounts, total }` |
 | `equity` | object | `{ accounts, total, priorPeriodResult, currentPeriodResult }`. In a presentation currency, `accounts` includes the Translation Reserve Account. `currentPeriodResult` is the result from `fiscalYearStart` to `cutoffDate`. `priorPeriodResult` is the result of the closed Fiscal Years that no account carries; it is `0` once the Entity has a retained earnings account, which then carries it in its `balance` |
 | `totalLiabilitiesAndEquity` | integer | Sum of the liabilities and equity totals |
 
-Each item in an `accounts` array, in code order:
+Each section's `accounts` holds every account of the section whose own balance or rolled-up balance isn't zero, in code order. A section's `total` adds up the own `balance` of its accounts, so each amount counts once. Each item in an `accounts` array:
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `accountId` | UUID | Ledger Account id |
-| `groupId` | UUID or null | Account Group the account belongs to |
+| `parentId` | UUID or null | [Parent account](/api-reference/chart-of-accounts#parent-accounts); null for a top-level account. The parent is in the same section |
 | `code` | string | Account code |
 | `name` | string | Account name |
-| `balance` | integer | Balance at `cutoffDate` |
+| `balance` | integer | The account's own balance at `cutoffDate`, from its own lines |
+| `rolledUpBalance` | integer | `balance` plus the `rolledUpBalance` of every account directly below it. Equals `balance` for an account with no children |
+
+To draw the tree, nest each account under its `parentId` and show `rolledUpBalance` on each row. Don't add a parent's children to its `rolledUpBalance` again.
 
 ```bash
 curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/reports/balance-sheet?cutoffDate=2024-12-31" \
@@ -437,8 +439,7 @@ Pass `budgetId` to compare the actual results against a [Budget](/api-reference/
 | `functionalCurrency` | string | The entity's functional currency |
 | `presentationCurrency` | string | Currency the amounts are in |
 | `translation` | object or null | The basis of the translation; `null` in the functional currency. See [The `translation` object](#the-translation-object) |
-| `accountGroups` | array | Account Groups, each `{ id, parentGroupId, codePrefix, name }` |
-| `accounts` | array | Result accounts in code order, each with the fields below. With `budgetId`, an account the Budget plans in the range is listed even when it has no lines |
+| `accounts` | array | Result accounts in code order, each with the fields below. With `budgetId`, an account the Budget plans in the range is listed even when it has no lines. A listed account comes with every parent above it, so the tree is complete |
 | `dimension` | object or null | The Dimension asked for in `dimensionId`: `{ id, organizationId, name, createdAt, updatedAt }`; `null` when none was asked |
 | `dimensionValues` | array | Every value of that Dimension, ordered by code, each `{ id, code, name, parentId }`; `parentId` is `null` at the top level. Empty when no Dimension was asked |
 | `budget` | object or null | The Budget asked for in `budgetId`: `{ id, name }`; `null` when none was asked |
@@ -449,13 +450,15 @@ Each item in `accounts`:
 | Field | Type | Description |
 | --- | --- | --- |
 | `id` | UUID | Ledger Account id |
-| `groupId` | UUID or null | Account Group the account belongs to |
+| `parentId` | UUID or null | [Parent account](/api-reference/chart-of-accounts#parent-accounts); null for a top-level account |
 | `code` | string | Account code |
 | `name` | string | Account name |
 | `type` | enum | `income`, `cost_of_goods_sold`, `operating_expense`, `other_income`, or `other_expense` |
 | `normalSide` | enum | `debit` or `credit` |
-| `amounts` | array | The account's result in the period, one item per month and Dimension value that has lines, in month order, each with the fields below |
-| `budgetAmounts` | array | Months the Budget plans for the account, in month order, each `{ month, amount }`. Empty when no Budget was asked or the Budget doesn't plan the account |
+| `amounts` | array | The account's own result in the period, from its own lines, one item per month and Dimension value that has lines, in month order, each with the fields below |
+| `budgetAmounts` | array | Months the Budget plans for the account itself, in month order, each `{ month, amount }`. Empty when no Budget was asked or the Budget doesn't plan the account |
+| `rolledUpAmounts` | array | `amounts` plus those of every account below it, in the same shape. Equals `amounts` for an account with no children |
+| `rolledUpBudgetAmounts` | array | `budgetAmounts` plus those of every account below it, in the same shape. Equals `budgetAmounts` for an account with no children |
 
 Each item in `amounts`:
 

@@ -1,12 +1,12 @@
 ---
 title: "Sintropix Chart of Accounts API: Group Chart, Groups, and Accounts"
 sidebarTitle: "Chart of Accounts"
-description: "Read and edit the Chart of Accounts of an Entity and the group chart of its Organization. Covers Group Accounts, Group Account Groups, Account Groups, and Ledger Accounts."
+description: "Read and edit the Chart of Accounts of an Entity and the group chart of its Organization. Covers Group Accounts, Group Account Groups, and Ledger Accounts, parent accounts included."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
 
-The Chart of Accounts is the full tree of Account Groups and Ledger Accounts for an Entity. You build it one group and one account at a time, and read the whole chart in one call. This page also covers the Ledger Account endpoints under `entities/:entityId/ledger/accounts`, and the [group chart](#the-group-chart) that the Organization shares across its Entities.
+The Chart of Accounts is the full tree of Ledger Accounts for an Entity. An account can sit under a [parent account](#parent-accounts) of its type. You build the chart one account at a time, and read the whole chart in one call. This page also covers the Ledger Account endpoints under `entities/:entityId/ledger/accounts`, and the [group chart](#the-group-chart) that the Organization shares across its Entities.
 
 <AppLink
   url="https://app.sintropix.com/organizations/{organizationId}/settings/chart-of-accounts"
@@ -29,7 +29,7 @@ In the app, **Plan de cuentas** lives in the Organization's settings. It opens o
 
 ### Group Account Groups
 
-A Group Account Group arranges the group chart the way an [Account Group](#post-/api/entities/entityid/ledger/account-groups) arranges an Entity's chart. Each group has a code prefix, a name, a type, and an optional parent group. A group carries no balance and takes no lines. It only sets where its Group Accounts show in the group chart and in the [Consolidated Income Statement](/api-reference/consolidation#consolidated-income-statement). A new Organization has no groups.
+A Group Account Group arranges the group chart. Each group has a code prefix, a name, a type, and an optional parent group. A group carries no balance and takes no lines. It only sets where its Group Accounts show in the group chart and in the [Consolidated Income Statement](/api-reference/consolidation#consolidated-income-statement). A new Organization has no groups.
 
 - A code prefix is unique in the Organization.
 - A group's type is set when you create it and can't change.
@@ -311,26 +311,33 @@ curl -X DELETE https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/grou
   -H "x-audit-actor: my-agent"
 ```
 
+## Parent accounts
+
+In an Entity's chart, any Ledger Account can sit under another Ledger Account of the Entity: its parent account (**Cuenta padre**). A parent is an account like any other. It maps to a Group Account, and it can take lines of its own. For example, *Gasto en marketing* can hold *Marketing digital* and *Eventos* below it and still take its own entries.
+
+- To place an account under a parent, send `parentId` when you [create](#post-/api/entities/entityid/ledger/accounts) or [`PATCH`](#patch-/api/entities/entityid/ledger/accounts/accountid) it. Send `parentId: null` to make it a top-level account.
+- The parent must be an account of the same Entity and the same `type`. An unknown parent returns `404` with `LEDGER_ACCOUNT_PARENT_NOT_FOUND_ERROR`. A parent of another type returns `400` with `LEDGER_ACCOUNT_PARENT_TYPE_INCOMPATIBLE_ERROR`.
+- An account can't sit under itself or under an account below it. The request returns `400` with `LEDGER_ACCOUNT_PARENT_CYCLE_ERROR`.
+- An account with children keeps its type, because its children share it. A type change returns `409` with `LEDGER_ACCOUNT_TYPE_HELD_BY_CHILDREN_ERROR`.
+- When a child account changes `type`, it leaves its parent, unless the same request names a parent of the new type.
+- An account with children can't be deleted. Its `deleteBlockedBy` is `children`, and a delete returns `409` with `LEDGER_ACCOUNT_IN_USE_ERROR`. Move or delete its children first.
+- Every account names its own Group Account, a parent too. A child doesn't inherit its parent's Group Account, and it may map to a Group Account in another [Group Account Group](#group-account-groups) than its parent's.
+
+The Entity's [balance sheet](/api-reference/reports#balance-sheet) and [income statement](/api-reference/reports#income-statement) serve each account's own amount and its rolled-up total: its own amount plus the totals of every account below it. The [consolidated statements](/api-reference/consolidation) follow the group chart instead. Because the two trees are independent, a parent can total differently in the Entity's reports and in the consolidated ones.
+
+<Note>
+  Parent accounts replace Account Groups and the `POST /api/entities/:entityId/ledger/account-groups` route, which no longer exists. Each Account Group that held an account became a parent account with the same id. Its code is the group's code prefix, its name, parent, and type are the group's, and it maps to the Group Account most of its accounts map to. It has no lines of its own, so no reported figure changed. You can change its Group Account like any other account's. An Account Group that held no account was removed.
+</Note>
+
+In the app, an Entity's chart in **Plan de cuentas** nests each account under its parent. Choose **Cuenta padre** in **Nueva cuenta** or **Editar cuenta**, or pick **Nueva cuenta hija** in an account's row menu to create an account under it. In the Entity's **Balance general** and **Estado de resultados**, a parent's row shows its total. When the parent also has entries of its own, a *(directo)* row below it, such as *Gasto en marketing (directo)*, shows its own amount, so nothing counts twice.
+
 ## GET /api/entities/:entityId/ledger/chart-of-accounts
 
-Read the full Chart of Accounts for an Entity in one document. The response contains all Account Groups and all Ledger Accounts, with derived facts computed on read.
+Read the full Chart of Accounts for an Entity in one document. The response contains every Ledger Account of the Entity in code order, with derived facts computed on read. Each account names its parent in `parentId`, so you can draw the tree with no other call.
 
 - **Path param:** `entityId` (UUID)
-- **Success response:** an object with two arrays, `groups` and `accounts`
+- **Success response:** an object with one array, `accounts`
 - **Status:** 200
-
-Each group in `groups` carries:
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `id` | UUID | Group id |
-| `entityId` | UUID | Owning Entity |
-| `parentGroupId` | UUID or null | Parent group; null for a top-level group |
-| `codePrefix` | string | Group code prefix |
-| `name` | string | Group name |
-| `type` | enum | `asset`, `liability`, `equity`, `income`, `cost_of_goods_sold`, `operating_expense`, `other_income`, `other_expense` |
-| `createdAt` | ISO datetime | Creation timestamp |
-| `updatedAt` | ISO datetime | Last update timestamp |
 
 Each account in `accounts` carries:
 
@@ -342,7 +349,7 @@ Each account in `accounts` carries:
 | `groupAccountId` | UUID | [Group Account](#the-group-chart) the account maps to |
 | `groupAccountCode` | string | Code of that Group Account |
 | `groupAccountName` | string | Name of that Group Account |
-| `groupId` | UUID or null | Parent group |
+| `parentId` | UUID or null | [Parent account](#parent-accounts) of the same Entity and type; null for a top-level account |
 | `code` | string | Account code |
 | `name` | string | Account name |
 | `description` | string or null | Optional free-text description |
@@ -354,25 +361,13 @@ Each account in `accounts` carries:
 | `normalSide` | enum | `debit` or `credit`, derived from type |
 | `defaultCashFlowCategory` | enum or null | Category the account takes while `cashFlowCategory` is `null`, derived from its sub-type or type. `null` leaves the account unclassified |
 | `hasEntries` | boolean | Whether at least one live or scheduled line points at this account |
-| `deleteBlockedBy` | enum or null | `entries`, `bank_account`, `default_purchase_account`, `booking_template`, `buk_payroll` (a [Buk account mapping or bridge](/api-reference/integrations#account-mappings) names the account), or null when deletable |
+| `deleteBlockedBy` | enum or null | `entries`, `children` (other accounts sit under it), `bank_account`, `default_purchase_account`, `booking_template`, `buk_payroll` (a [Buk account mapping or bridge](/api-reference/integrations#account-mappings) names the account), or null when deletable |
 | `isDefaultPurchaseAccount` | boolean | Whether a Partner names this account as its Default Purchase Account |
 | `createdAt` | ISO datetime | Creation timestamp |
 | `updatedAt` | ISO datetime | Last update timestamp |
 
 ```json
 {
-  "groups": [
-    {
-      "id": "11111111-1111-4111-8111-111111111111",
-      "entityId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-      "parentGroupId": null,
-      "codePrefix": "1.1",
-      "name": "Disponible",
-      "type": "asset",
-      "createdAt": "2026-02-01T12:00:00.000Z",
-      "updatedAt": "2026-02-01T12:00:00.000Z"
-    }
-  ],
   "accounts": [
     {
       "id": "33333333-3333-4333-8333-333333333333",
@@ -381,7 +376,7 @@ Each account in `accounts` carries:
       "groupAccountId": "66666666-6666-4666-8666-666666666666",
       "groupAccountCode": "1101",
       "groupAccountName": "Caja",
-      "groupId": "11111111-1111-4111-8111-111111111111",
+      "parentId": "11111111-1111-4111-8111-111111111111",
       "code": "1101",
       "name": "Caja",
       "description": "Petty cash held at the office",
@@ -407,53 +402,6 @@ curl https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/chart-of-accounts 
   -H "x-api-key: $SINTROPIX_API_KEY"
 ```
 
-## POST /api/entities/:entityId/ledger/account-groups
-
-Create a new Account Group within the Chart of Accounts.
-
-- **Path param:** `entityId` (UUID)
-- **Body:**
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `id` | UUID | Yes | Client-supplied idempotency id |
-| `parentGroupId` | UUID or null | No | Parent group id; null for a top-level group |
-| `codePrefix` | string | Yes | Group code prefix, non-empty |
-| `name` | string | Yes | Group name, non-empty |
-| `type` | enum | Yes | `asset`, `liability`, `equity`, `income`, `cost_of_goods_sold`, `operating_expense`, `other_income`, `other_expense` |
-
-- **Success response:** an object with a single `group` field holding the created Account Group, in the same shape as the `groups` rows of the Chart of Accounts
-- **Status:** 201
-
-```json
-{
-  "group": {
-    "id": "11111111-1111-4111-8111-111111111111",
-    "entityId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    "parentGroupId": null,
-    "codePrefix": "1.1",
-    "name": "Disponible",
-    "type": "asset",
-    "createdAt": "2026-02-01T12:00:00.000Z",
-    "updatedAt": "2026-02-01T12:00:00.000Z"
-  }
-}
-```
-
-```bash
-curl -X POST https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/account-groups \
-  -H "Content-Type: application/json" \
-  -H "x-api-key: $SINTROPIX_API_KEY" \
-  -H "x-audit-actor: my-agent" \
-  -d '{
-    "id": "11111111-1111-4111-8111-111111111111",
-    "parentGroupId": null,
-    "codePrefix": "1.1",
-    "name": "Disponible",
-    "type": "asset"
-  }'
-```
-
 ## GET /api/entities/:entityId/ledger/accounts
 
 List all Ledger Accounts for an Entity.
@@ -462,7 +410,7 @@ List all Ledger Accounts for an Entity.
 - **Success response:** array of Ledger Accounts
 - **Status:** 200
 
-Each account carries the stored fields of the Chart of Accounts account row (`id`, `entityId`, `organizationId`, `groupAccountId`, `groupId`, `code`, `name`, `description`, `type`, `tracking`, `subtype`, `cashFlowCategory`, `isMonetary`, `normalSide`, `createdAt`, `updatedAt`) without `groupAccountCode`, `groupAccountName`, and the derived `hasEntries`, `deleteBlockedBy`, `isDefaultPurchaseAccount`, and `defaultCashFlowCategory` facts.
+Each account carries the stored fields of the Chart of Accounts account row (`id`, `entityId`, `organizationId`, `groupAccountId`, `parentId`, `code`, `name`, `description`, `type`, `tracking`, `subtype`, `cashFlowCategory`, `isMonetary`, `normalSide`, `createdAt`, `updatedAt`) without `groupAccountCode`, `groupAccountName`, and the derived `hasEntries`, `deleteBlockedBy`, `isDefaultPurchaseAccount`, and `defaultCashFlowCategory` facts.
 
 ```bash
 curl https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/accounts \
@@ -488,7 +436,7 @@ Create a new Ledger Account.
 | `cashFlowCategory` | enum or null | No | Cash flow statement category, one of the values listed in the Chart of Accounts above; null or omitted uses the default of the sub-type or type |
 | `isMonetary` | boolean | No | Whether the account is a [Monetary Account](#monetary-accounts). Only an `asset` or `liability` account can be `true`. Omitted means `false` |
 | `groupAccountId` | UUID | Yes | [Group Account](#the-group-chart) of the Entity's Organization, of the same `type` |
-| `groupId` | UUID | No | Parent group |
+| `parentId` | UUID or null | No | [Parent account](#parent-accounts) of the same Entity and `type`. Omit or send null for a top-level account |
 
 - **Success response:** an object with a single `account` field holding the created Ledger Account with its derived facts, in the same shape as the `accounts` rows of the Chart of Accounts
 - **Status:** 201
@@ -508,7 +456,7 @@ An unknown `groupAccountId`, or one of another Organization, returns `404` with 
     "groupAccountId": "66666666-6666-4666-8666-666666666666",
     "groupAccountCode": "1101",
     "groupAccountName": "Caja",
-    "groupId": null,
+    "parentId": null,
     "code": "1101",
     "name": "Caja",
     "description": "Petty cash held at the office",
@@ -561,7 +509,7 @@ Edit an existing Ledger Account. At least one field must be provided. Accounts w
 | `cashFlowCategory` | enum or null | No | Cash flow statement category; null to use the default. It can change while the account has entries |
 | `isMonetary` | boolean | No | Whether the account is a [Monetary Account](#monetary-accounts). Only an `asset` or `liability` account can be `true`. It can change while the account has entries |
 | `groupAccountId` | UUID | No | Map the account to another Group Account of its type. Required with a `type` change: a Group Account of the new type |
-| `groupId` | UUID | No | Parent group |
+| `parentId` | UUID or null | No | [Parent account](#parent-accounts) of the same Entity and `type`; `null` makes it a top-level account. A `type` change without `parentId` takes the account out of its parent |
 
 - **Success response:** an object with a single `account` field holding the updated Ledger Account with its derived facts, in the same shape as the create response above
 - **Status:** 200
@@ -841,7 +789,7 @@ curl -X PATCH https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/accounts/
 
 ## DELETE /api/entities/:entityId/ledger/accounts/:accountId
 
-Delete a Ledger Account. The account must not be referenced by any Ledger Entry Line, Bank Account, Partner default purchase account, vendor [Booking Template](/api-reference/partners#booking-templates) line, or [Buk account mapping or bridge](/api-reference/integrations#account-mappings); the `deleteBlockedBy` field of the Chart of Accounts tells you in advance which reference would block the delete.
+Delete a Ledger Account. The account must have no child account, and must not be referenced by any Ledger Entry Line, Bank Account, Partner default purchase account, vendor [Booking Template](/api-reference/partners#booking-templates) line, or [Buk account mapping or bridge](/api-reference/integrations#account-mappings); the `deleteBlockedBy` field of the Chart of Accounts tells you in advance which reference would block the delete.
 
 - **Path params:** `entityId` (UUID), `accountId` (UUID)
 - **Success response:**
@@ -863,9 +811,10 @@ curl -X DELETE https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/accounts
 | Code | Meaning |
 | --- | --- |
 | `LEDGER_ACCOUNT_CODE_ALREADY_EXISTS_ERROR` | Account code already in use |
-| `LEDGER_ACCOUNT_IN_USE_ERROR` | Delete blocked by entries, bank account, default purchase account, Booking Template, or Buk payroll mapping or bridge |
+| `LEDGER_ACCOUNT_IN_USE_ERROR` | Delete blocked by child accounts, entries, bank account, default purchase account, Booking Template, or Buk payroll mapping or bridge |
 | `LEDGER_ACCOUNT_DEFAULT_PURCHASE_IN_USE_ERROR` | A Partner names the account as its Default Purchase Account, and the change would make it ineligible for that role |
 | `LEDGER_ACCOUNT_TYPE_LOCKED_ERROR` | Type change not allowed for an account with entries |
+| `LEDGER_ACCOUNT_TYPE_HELD_BY_CHILDREN_ERROR` | Type change not allowed for an account with child accounts, which share its type. `params: { ledgerAccountId }` (`409`) |
 | `LEDGER_ACCOUNT_TRACKING_LOCKED_ERROR` | Tracking change not allowed |
 | `LEDGER_ACCOUNT_SUBTYPE_LOCKED_ERROR` | Subtype change not allowed for an account with entries. Only a switch between `payable` and `reimbursement_payable`, or removing `exchange_difference` (`null`), is allowed |
 | `LEDGER_ACCOUNT_COMMON_ONLY_SUBTYPE_HAS_BASIS_LINES_ERROR` | The account would take a [common-only sub-type](/api-reference/bases#common-only-accounts) while a live or scheduled Basis Entry has a line on it. `params: { ledgerAccountId, subtype }` (`409`) |
@@ -880,11 +829,9 @@ curl -X DELETE https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/accounts
 | `LEDGER_ACCOUNT_TRANSLATION_RESERVE_ALREADY_EXISTS_ERROR` | The Entity already has a [Translation Reserve Account](#the-translation-reserve-account) (`409`) |
 | `LEDGER_ACCOUNT_TRANSLATION_RESERVE_REQUIRES_NO_LINES_ERROR` | Only an account with no live or scheduled lines can become the Translation Reserve Account. `params: { ledgerAccountId }` (`409`) |
 | `LEDGER_ACCOUNT_SUSPENSE_RESERVED_ERROR` | The Suspense Account cannot be used here. Only bank Match, Assign, and Unassign post to it |
-| `LEDGER_ACCOUNT_GROUP_NOT_FOUND_ERROR` | Referenced group does not exist |
-| `LEDGER_ACCOUNT_GROUP_ALREADY_EXISTS_ERROR` | Group code prefix already in use |
-| `LEDGER_ACCOUNT_GROUP_ID_ALREADY_EXISTS_ERROR` | Group id already exists |
-| `LEDGER_ACCOUNT_GROUP_PARENT_TYPE_INCOMPATIBLE_ERROR` | Parent group type mismatch |
-| `LEDGER_ACCOUNT_GROUP_TYPE_INCOMPATIBLE_ERROR` | Group and account type mismatch |
+| `LEDGER_ACCOUNT_PARENT_NOT_FOUND_ERROR` | The parent account doesn't exist in the Entity. `params: { parentId }` (`404`) |
+| `LEDGER_ACCOUNT_PARENT_TYPE_INCOMPATIBLE_ERROR` | The parent account is of another type. `params: { parentId, parentType, ledgerAccountType }` (`400`) |
+| `LEDGER_ACCOUNT_PARENT_CYCLE_ERROR` | The parent is the account itself or an account below it. `params: { ledgerAccountId, parentId }` (`400`) |
 | `LEDGER_ACCOUNT_GROUP_ACCOUNT_TYPE_INCOMPATIBLE_ERROR` | The Group Account is not of the Ledger Account's type (`422`) |
 | `GROUP_ACCOUNT_NOT_FOUND_ERROR` | The Group Account doesn't exist in the Organization (`404`) |
 | `GROUP_ACCOUNT_ALREADY_EXISTS_ERROR` | A Group Account with the supplied `id` already exists (`409`) |
@@ -907,7 +854,7 @@ curl -X DELETE https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/accounts
 | --- | --- |
 | 200 | Success (GET, PATCH, DELETE) |
 | 201 | Created (POST) |
-| 400 | Validation error, or a Group Account Group rule: wrong type, wrong parent type, or a cycle |
+| 400 | Validation error, or a parent rule of a Ledger Account or a Group Account Group: wrong type, wrong parent type, or a cycle |
 | 401 | Unauthenticated |
 | 403 | Forbidden |
 | 404 | Resource not found |
