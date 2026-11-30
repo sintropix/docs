@@ -120,7 +120,7 @@ To let submitters pick what an expense was instead of an account, also create th
 
 While the setting names an account, the account keeps its sub-type: a change is refused with `409` and `LEDGER_ACCOUNT_FACT_PINNED_ERROR`. To change it, name another account first.
 
-<AppLink url="https://app.sintropix.com/{entityId}/settings/reimbursements" note="Configuración → Rendiciones: Aprobador, Contabilización (Cuenta Rendición por pagar), and Categorías. Each pick saves at once." />
+<AppLink url="https://app.sintropix.com/{entityId}/settings/reimbursements" note="Configuración → Rendiciones: Aprobador and Cuenta por pagar in the page header, and the categories below. Each pick saves at once." />
 
 ## Report a rendition to Erwin
 
@@ -447,7 +447,12 @@ A **Reimbursement Category** names what an expense was spent on, such as "Alimen
 - A Reimbursement with no account of its own books to its category's account at the moment it books. So a new account on the category applies to the Reimbursements that haven't booked yet.
 - You can delete a category while no Reimbursement names it. Once one does, whatever its status, the category stays: rename it instead.
 
-In the app, open **Configuración → Rendiciones**. The **Categorías** card lists the Entity's categories. Add one with **Agregar categoría**, rename it in place, and pick its **Cuenta**. To remove a category, click the trash icon on its row and confirm.
+In the app, open **Configuración → Rendiciones**. The grid lists the Entity's categories, each with its **Cuenta de gasto**. A category with no account shows **Elige una cuenta**.
+
+1. Click **Nueva categoría**, type the name, and press Enter. The new category appears in the grid with its account picker open.
+2. Pick its **Cuenta de gasto**.
+
+Rename a category in place. When the new name is already taken, the message shows under the name and your draft stays, so you can fix it. To remove a category, open **⋯** on its row, click **Eliminar**, and confirm.
 
 ### The Reimbursement Category object
 
