@@ -1,7 +1,7 @@
 ---
 title: "Read Your Books from Claude or ChatGPT with the Sintropix MCP Server"
 sidebarTitle: "Connect Claude or ChatGPT"
-description: "Connect Claude, ChatGPT, or any MCP client to the Sintropix MCP server to read companies, receivables, payables, the income statement, the balance sheet, bank accounts and bank movements, and the files your Organization shared, such as Google Sheets and Metabase questions, and to leave feedback for the Sintropix developers. Server URL, sign-in, access, and the tools it exposes."
+description: "Connect Claude, ChatGPT, or any MCP client to the Sintropix MCP server to read companies, receivables, payables, the income statement, the balance sheet, the trial balance, the general ledger, the cash flow statement, bank accounts and bank movements, and the files your Organization shared, such as Google Sheets and Metabase questions, and to leave feedback for the Sintropix developers. Server URL, sign-in, access, and the tools it exposes."
 ---
 
 The Sintropix MCP server lets an AI assistant that speaks the Model Context Protocol (MCP), such as Claude or ChatGPT, read your books. You ask in plain language, for example "What do my customers owe me?", and the assistant answers from your Sintropix data.
@@ -80,15 +80,18 @@ See [Connect an app with OAuth](/guides/connected-apps) for the full rules of co
 
 ## Tools
 
-The server exposes ten tools. Seven read your books, two read the files your Organization shared, and `leave_feedback` tells the Sintropix developers what got in the assistant's way. Each one answers a question, rather than mirroring an API endpoint. Amounts come back as decimal text in the company's functional currency, or, for the bank tools, in the currency of each bank account. Accounts, banks, and Partners come back with their names.
+The server exposes thirteen tools. Ten read your books, two read the files your Organization shared, and `leave_feedback` tells the Sintropix developers what got in the assistant's way. Each one answers a question, rather than mirroring an API endpoint. Amounts come back as decimal text in the currency the answer names: the company's functional currency, the [presentation currency](#basis-and-presentation-currency) you asked for, or, for the bank tools, the currency of each bank account. Accounts, banks, and Partners come back with their names.
 
 | Tool | Question it answers | Inputs |
 | --- | --- | --- |
 | `list_entities` | Which companies can I read? | None |
 | `get_receivables` | What do my customers owe me? | `entityId` |
 | `get_payables` | Which bills haven't I paid? | `entityId` |
-| `get_income_statement` | What did I earn in a period? | `entityId`, optional `from` and `to` |
-| `get_balance_sheet` | What do I have and owe on a date? | `entityId`, optional `cutoffDate` |
+| `get_income_statement` | What did I earn in a period? | `entityId`, optional `from`, `to`, `basis`, and `presentationCurrency` |
+| `get_balance_sheet` | What do I have and owe on a date? | `entityId`, optional `cutoffDate`, `basis`, and `presentationCurrency` |
+| `get_trial_balance` | What did each account move, and where does it stand? | `entityId`, optional `from`, `to`, `basis`, and `presentationCurrency` |
+| `get_general_ledger` | What hit this account, line by line? | `entityId`, `accountCode`, optional `from`, `to`, `basis`, `presentationCurrency`, `limit`, and `cursor` |
+| `get_cash_flow` | Where did the cash come from, and where did it go? | Optional `entityId`, `currency`, `from`, `to`, `groupBy`, `view`, `basis`, and `presentationCurrency` |
 | `list_bank_accounts` | How much cash do I have, and where? | None |
 | `list_bank_movements` | What came in, what went out, and what's still to reconcile? | `entityId`, optional `bankAccountId`, `status`, `direction`, `from`, `to`, `search`, `partnerId`, `order`, `limit`, and `cursor` |
 | `list_integration_files` | Which files did we share? | None |
@@ -115,7 +118,9 @@ Returns the income statement (Estado de Resultados) for a period: income, cost o
 | --- | --- | --- |
 | `entityId` | UUID | Required |
 | `from` | `YYYY-MM-DD` | January 1 of the year of `to` |
-| `to` | `YYYY-MM-DD` | Today in Chile |
+| `to` | `YYYY-MM-DD` | The last day of the current month in Chile, or of the previous month on days 1 to 5 |
+| `basis` | string | See [Basis and presentation currency](#basis-and-presentation-currency) |
+| `presentationCurrency` | string | The functional currency |
 
 ### `get_balance_sheet`
 
@@ -124,7 +129,86 @@ Returns the balance sheet (Balance General) on a date: assets, liabilities, and 
 | Input | Type | Default |
 | --- | --- | --- |
 | `entityId` | UUID | Required |
-| `cutoffDate` | `YYYY-MM-DD` | Today in Chile |
+| `cutoffDate` | `YYYY-MM-DD` | The last day of the current month in Chile, or of the previous month on days 1 to 5 |
+| `basis` | string | See [Basis and presentation currency](#basis-and-presentation-currency) |
+| `presentationCurrency` | string | The functional currency |
+
+### `get_trial_balance`
+
+Returns the trial balance (Balance de comprobación, the Chilean eight-column balance) for a period inside one Fiscal Year. Each Ledger Account with a line or a balance comes back with its code, name, and type, its `debits` and `credits`, and its `debtorBalance` or `creditorBalance`. The debits and credits add the lines of the period and the balance the account carried into `from`, on its side. An account at zero is left out.
+
+The answer also has:
+
+- `unclosedPriorResult`: the result of closed Fiscal Years that no retained earnings account carries yet.
+- `totals`: every account plus `unclosedPriorResult`, so debits equal credits.
+- `result`: the profit or loss of the period, as `{ kind, amount }`, where `kind` is `profit` or `loss`.
+
+The assistant uses it to find an account's code before it calls `get_general_ledger`. See [Eight-column balance](/api-reference/reports#eight-column-balance).
+
+| Input | Type | Default |
+| --- | --- | --- |
+| `entityId` | UUID | Required |
+| `from` | `YYYY-MM-DD` | The first day of the company's Fiscal Year that holds `to`. It must be in the same Fiscal Year as `to` |
+| `to` | `YYYY-MM-DD` | The last day of the current month in Chile, or of the previous month on days 1 to 5 |
+| `basis` | string | See [Basis and presentation currency](#basis-and-presentation-currency) |
+| `presentationCurrency` | string | The functional currency |
+
+### `get_general_ledger`
+
+Returns the general ledger (Libro mayor) of one Ledger Account for a period inside one Fiscal Year, a page at a time, in date order. The assistant names the account by its code, such as `1020`. Each line has its `date`, `entryId`, `memo`, `partner`, its `debit` or its `credit`, and the `balance` of the account after it.
+
+The answer also has `openingBalance` (what the account carried into `from`), `closingBalance` (what it carries out of `to`), `lineCount` (the lines of the whole period, across every page), and `nextCursor`. When `nextCursor` isn't `null`, there are more lines. Balances read positive on the account's normal side: debit for assets and expenses, credit for liabilities, equity, and income. See [General ledger](/api-reference/reports#general-ledger).
+
+| Input | Type | Default | Description |
+| --- | --- | --- | --- |
+| `entityId` | UUID | Required | From `list_entities`. |
+| `accountCode` | string | Required | The code of the Ledger Account, from `get_trial_balance`. A code the company doesn't have is refused, and the assistant is told to call `get_trial_balance` to see the accounts. |
+| `from` | `YYYY-MM-DD` | The first day of the company's Fiscal Year that holds `to` | It must be in the same Fiscal Year as `to`. A period that crosses Fiscal Years is refused with `LEDGER_WINDOW_CROSSES_FISCAL_YEAR_ERROR`. |
+| `to` | `YYYY-MM-DD` | The last day of the current month in Chile, or of the previous month on days 1 to 5 | The last day. |
+| `basis` | string | See [Basis and presentation currency](#basis-and-presentation-currency) | The Basis to read. |
+| `presentationCurrency` | string | The functional currency | The currency to translate into. |
+| `limit` | integer | 50 | Lines per answer, from 1 to 100. |
+| `cursor` | string | None | The `nextCursor` of the previous answer. Send it with the same inputs as that call. |
+
+The general ledger reads lines in date order only. It can't sort them by another column.
+
+### `get_cash_flow`
+
+Returns the cash flow statement (Flujo de caja, direct method) of one company, or of every company in the Organization together in one currency. It has the cash the period opened with (`openingCash`), the cash in and out of each section, the categories of each section (such as `customer_receipts` or `supplier_payments`) with their accounts, the `unclassified` cash, and the cash the period closed with (`closingCash`). A positive amount is cash in, and a category at zero is left out.
+
+`closingCash` equals `openingCash` + `netChange` + `fxEffect` + `cashInTransit`, where `fxEffect` is the effect of exchange rates on cash and `cashInTransit` is cash moving between accounts.
+
+- Without a `view`, the sections are the IFRS activities: operating, investing, and financing. With a [Cash Flow View](/api-reference/cash-flow-views), they're the groups of that View, and `ungrouped` holds the categories the View leaves out.
+- With `groupBy` `month`, `quarter`, or `year`, `periods` holds one statement for each, with the category totals only, so a long range stays small. With `groupBy` `none`, `periods` is empty.
+- To read one company, send its `entityId`. To read the whole Organization, leave `entityId` out and send `currency`. Each company's flow is valued into that currency at the newest published rates of `rateDate`, and moves between companies of the group are left out. `unconvertedCurrencies` lists the functional currencies with no rate, whose companies stay out, and `entities` gives each company's `openingCash`, `netChange`, and `closingCash`. The Organization reads whole months, from the month of `from` to the month of `to`.
+
+See [Cash flow statement](/api-reference/reports#cash-flow-statement) and [Cash flow statement of the Organization](/api-reference/reports#cash-flow-statement-of-the-organization).
+
+| Input | Type | Default | Description |
+| --- | --- | --- | --- |
+| `entityId` | UUID | Every company of the Organization | One company, from `list_entities`. |
+| `currency` | string | None | The currency code to read the whole Organization in, such as `CLP`. Required without `entityId`, and refused with it. For one company, send `presentationCurrency` instead. |
+| `from` | `YYYY-MM-DD` | January 1 of the year of `to` | The first day. |
+| `to` | `YYYY-MM-DD` | The last day of the current month in Chile, or of the previous month on days 1 to 5 | The last day. |
+| `groupBy` | enum | `none` | `none`, `month`, `quarter`, or `year`. |
+| `view` | string | The IFRS activities | The name of a Cash Flow View of the Organization. |
+| `basis` | string | See [Basis and presentation currency](#basis-and-presentation-currency) | One company only. |
+| `presentationCurrency` | string | The functional currency | One company only. |
+
+### Basis and presentation currency
+
+`get_income_statement`, `get_balance_sheet`, `get_trial_balance`, `get_general_ledger`, and `get_cash_flow` take two optional inputs:
+
+- `basis`: the name of the [Basis](/api-reference/bases) (Base contable) to read, such as `Financiero` or `Tributario`. The report reads the Ledger Entries common to every Basis plus that Basis's own. A company that keeps Bases must name one, and a company that keeps none takes none.
+- `presentationCurrency`: a currency code other than the company's functional currency, such as `USD`. The report is translated into it (IAS 21) at the rates of the company's [Rate Source](/api-reference/fx-rates#rate-sources). See [Reports in a presentation currency](/api-reference/reports#reports-in-a-presentation-currency).
+
+The assistant names the Basis and the Cash Flow View rather than sending an id. The name matches without regard to case or accents, so `operacion` finds the View `Operación`. A wrong name is refused with the names that exist, for example:
+
+```text
+Demo SpA has no Basis named IFRS. Its Bases: Financiero, Tributario.
+```
+
+Each of these answers names its `currency` and its `basis` (`null` for a company that keeps no Basis). It also has `translation`: `null` in the functional currency, and in a presentation currency an object with `functionalCurrency`, `rateSource`, `closingRate`, `closingRateDate`, and `notices`. `notices` holds `TRANSLATION_CLOSING_RATE_PROVISIONAL` while the closing rate may still change. A report that can't be translated answers one of the [translation errors](/api-reference/reports#translation-errors), such as `TRANSLATION_RESERVE_ACCOUNT_MISSING_ERROR`.
 
 ### `list_bank_accounts`
 
@@ -238,6 +322,9 @@ The assistant can pass that `requestId` to `leave_feedback`. Input that breaks a
 - "Which bills of Acme SpA are past due?"
 - "What was Acme SpA's net result from January to June?"
 - "Show me Acme SpA's balance sheet at the end of last month."
+- "Show me Acme SpA's trial balance for this year in the Tributario Basis."
+- "Walk me through every movement in account 1020 since July."
+- "What was our cash flow by quarter this year, across every company, in CLP?"
 - "How much cash do I have across my companies, by currency?"
 - "Which movements in my BCI account are still unreconciled this month?"
 - "What were Acme SpA's biggest outflows last month, and to whom?"
