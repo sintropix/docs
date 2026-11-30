@@ -1,7 +1,7 @@
 ---
 title: "Lee tus libros desde Claude o ChatGPT con el servidor MCP de Sintropix"
 sidebarTitle: "Conectar Claude o ChatGPT"
-description: "Conecta Claude, ChatGPT o cualquier cliente MCP al servidor MCP de Sintropix para leer empresas, cuentas por cobrar, cuentas por pagar, el estado de resultados, el balance general, cuentas bancarias y movimientos bancarios, y los archivos que compartió tu Organization, como planillas de Google y preguntas de Metabase, y para dejar feedback a los desarrolladores de Sintropix. URL del servidor, inicio de sesión, acceso y las herramientas que expone."
+description: "Conecta Claude, ChatGPT o cualquier cliente MCP al servidor MCP de Sintropix para leer empresas, cuentas por cobrar, cuentas por pagar, el estado de resultados, el balance general, el balance de comprobación, el libro mayor, el flujo de caja, cuentas bancarias y movimientos bancarios, y los archivos que compartió tu Organization, como planillas de Google y preguntas de Metabase, y para dejar feedback a los desarrolladores de Sintropix. URL del servidor, inicio de sesión, acceso y las herramientas que expone."
 ---
 
 El servidor MCP de Sintropix permite que un asistente de IA compatible con el Model Context Protocol (MCP), como Claude o ChatGPT, lea tus libros. Preguntas en lenguaje natural, por ejemplo "¿Cuánto me deben mis clientes?", y el asistente responde con tus datos de Sintropix.
@@ -80,15 +80,18 @@ Consulta [Conectar una app con OAuth](/es/guides/connected-apps) para ver todas 
 
 ## Herramientas
 
-El servidor expone diez herramientas. Siete leen tus libros, dos leen los archivos que compartió tu Organization, y `leave_feedback` les cuenta a los desarrolladores de Sintropix qué se interpuso en el camino del asistente. Cada una responde una pregunta, en lugar de replicar un endpoint de la API. Los montos vienen como texto decimal en la moneda funcional de la empresa o, en las herramientas bancarias, en la moneda de cada cuenta bancaria. Las cuentas, los bancos y los Partners vienen con sus nombres.
+El servidor expone trece herramientas. Diez leen tus libros, dos leen los archivos que compartió tu Organization, y `leave_feedback` les cuenta a los desarrolladores de Sintropix qué se interpuso en el camino del asistente. Cada una responde una pregunta, en lugar de replicar un endpoint de la API. Los montos vienen como texto decimal en la moneda que indica la respuesta: la moneda funcional de la empresa, la [moneda de presentación](#basis-y-presentationcurrency) que pediste o, en las herramientas bancarias, la moneda de cada cuenta bancaria. Las cuentas, los bancos y los Partners vienen con sus nombres.
 
 | Herramienta | Pregunta que responde | Entradas |
 | --- | --- | --- |
 | `list_entities` | ¿Qué empresas puedo leer? | Ninguna |
 | `get_receivables` | ¿Cuánto me deben mis clientes? | `entityId` |
 | `get_payables` | ¿Qué facturas no he pagado? | `entityId` |
-| `get_income_statement` | ¿Cuánto gané en un período? | `entityId`, `from` y `to` opcionales |
-| `get_balance_sheet` | ¿Qué tengo y qué debo en una fecha? | `entityId`, `cutoffDate` opcional |
+| `get_income_statement` | ¿Cuánto gané en un período? | `entityId`; `from`, `to`, `basis` y `presentationCurrency` opcionales |
+| `get_balance_sheet` | ¿Qué tengo y qué debo en una fecha? | `entityId`; `cutoffDate`, `basis` y `presentationCurrency` opcionales |
+| `get_trial_balance` | ¿Cuánto movió cada cuenta y cómo queda? | `entityId`; `from`, `to`, `basis` y `presentationCurrency` opcionales |
+| `get_general_ledger` | ¿Qué pasó por esta cuenta, línea por línea? | `entityId`, `accountCode`; `from`, `to`, `basis`, `presentationCurrency`, `limit` y `cursor` opcionales |
+| `get_cash_flow` | ¿De dónde vino el efectivo y adónde fue? | `entityId`, `currency`, `from`, `to`, `groupBy`, `view`, `basis` y `presentationCurrency`, todas opcionales |
 | `list_bank_accounts` | ¿Cuánto efectivo tengo y dónde? | Ninguna |
 | `list_bank_movements` | ¿Qué entró, qué salió y qué falta conciliar? | `entityId`; `bankAccountId`, `status`, `direction`, `from`, `to`, `search`, `partnerId`, `order`, `limit` y `cursor` opcionales |
 | `list_integration_files` | ¿Qué archivos compartimos? | Ninguna |
@@ -115,7 +118,9 @@ Devuelve el estado de resultados de un período: ingresos, costo de ventas, gast
 | --- | --- | --- |
 | `entityId` | UUID | Obligatoria |
 | `from` | `YYYY-MM-DD` | 1 de enero del año de `to` |
-| `to` | `YYYY-MM-DD` | Hoy en Chile |
+| `to` | `YYYY-MM-DD` | La última del mes en curso en Chile, o del mes anterior los días 1 a 5 |
+| `basis` | string | Consulta [`basis` y `presentationCurrency`](#basis-y-presentationcurrency) |
+| `presentationCurrency` | string | La moneda funcional |
 
 ### `get_balance_sheet`
 
@@ -124,7 +129,86 @@ Devuelve el balance general en una fecha: activos, pasivos y patrimonio, cada un
 | Entrada | Tipo | Valor por defecto |
 | --- | --- | --- |
 | `entityId` | UUID | Obligatoria |
-| `cutoffDate` | `YYYY-MM-DD` | Hoy en Chile |
+| `cutoffDate` | `YYYY-MM-DD` | La última del mes en curso en Chile, o del mes anterior los días 1 a 5 |
+| `basis` | string | Consulta [`basis` y `presentationCurrency`](#basis-y-presentationcurrency) |
+| `presentationCurrency` | string | La moneda funcional |
+
+### `get_trial_balance`
+
+Devuelve el balance de comprobación (el balance de ocho columnas chileno) de un período dentro de un mismo año fiscal. Cada Cuenta Contable con una línea o un saldo viene con su código, nombre y tipo, sus `debits` y `credits`, y su `debtorBalance` o `creditorBalance`. Los débitos y créditos suman las líneas del período y el saldo que la cuenta traía a `from`, en su lado. Una cuenta en cero se omite.
+
+La respuesta también trae:
+
+- `unclosedPriorResult`: el resultado de años fiscales cerrados que todavía no lleva ninguna cuenta de utilidades retenidas.
+- `totals`: todas las cuentas más `unclosedPriorResult`, así que los débitos igualan a los créditos.
+- `result`: la utilidad o pérdida del período, como `{ kind, amount }`, donde `kind` es `profit` o `loss`.
+
+El asistente la usa para encontrar el código de una cuenta antes de llamar a `get_general_ledger`. Consulta [Eight-column balance](/api-reference/reports#eight-column-balance).
+
+| Entrada | Tipo | Valor por defecto |
+| --- | --- | --- |
+| `entityId` | UUID | Obligatoria |
+| `from` | `YYYY-MM-DD` | El primer día del año fiscal de la empresa que contiene `to`. Debe estar en el mismo año fiscal que `to` |
+| `to` | `YYYY-MM-DD` | La última del mes en curso en Chile, o del mes anterior los días 1 a 5 |
+| `basis` | string | Consulta [`basis` y `presentationCurrency`](#basis-y-presentationcurrency) |
+| `presentationCurrency` | string | La moneda funcional |
+
+### `get_general_ledger`
+
+Devuelve el libro mayor de una Cuenta Contable para un período dentro de un mismo año fiscal, una página a la vez, en orden de fecha. El asistente nombra la cuenta por su código, como `1020`. Cada línea trae su `date`, `entryId`, `memo`, `partner`, su `debit` o su `credit`, y el `balance` de la cuenta después de ella.
+
+La respuesta también trae `openingBalance` (lo que la cuenta traía a `from`), `closingBalance` (lo que lleva al cierre de `to`), `lineCount` (las líneas de todo el período, en todas las páginas) y `nextCursor`. Cuando `nextCursor` no es `null`, hay más líneas. Los saldos son positivos en el lado normal de la cuenta: débito para activos y gastos, crédito para pasivos, patrimonio e ingresos. Consulta [General ledger](/api-reference/reports#general-ledger).
+
+| Entrada | Tipo | Valor por defecto | Descripción |
+| --- | --- | --- | --- |
+| `entityId` | UUID | Obligatoria | De `list_entities`. |
+| `accountCode` | string | Obligatoria | El código de la Cuenta Contable, de `get_trial_balance`. Un código que la empresa no tiene se rechaza, y se le indica al asistente que llame a `get_trial_balance` para ver las cuentas. |
+| `from` | `YYYY-MM-DD` | El primer día del año fiscal de la empresa que contiene `to` | Debe estar en el mismo año fiscal que `to`. Un período que cruza años fiscales se rechaza con `LEDGER_WINDOW_CROSSES_FISCAL_YEAR_ERROR`. |
+| `to` | `YYYY-MM-DD` | La última del mes en curso en Chile, o del mes anterior los días 1 a 5 | El último día. |
+| `basis` | string | Consulta [`basis` y `presentationCurrency`](#basis-y-presentationcurrency) | La Base contable que se lee. |
+| `presentationCurrency` | string | La moneda funcional | La moneda a la que se traduce. |
+| `limit` | integer | 50 | Líneas por respuesta, de 1 a 100. |
+| `cursor` | string | Ninguno | El `nextCursor` de la respuesta anterior. Envíalo con las mismas entradas de esa llamada. |
+
+El libro mayor lee las líneas solo en orden de fecha. No puede ordenarlas por otra columna.
+
+### `get_cash_flow`
+
+Devuelve el flujo de caja (método directo) de una empresa, o de todas las empresas de la Organización juntas en una moneda. Trae el efectivo con que abrió el período (`openingCash`), el efectivo que entró y salió en cada sección, las categorías de cada sección (como `customer_receipts` o `supplier_payments`) con sus cuentas, el efectivo sin clasificar (`unclassified`) y el efectivo con que cerró el período (`closingCash`). Un monto positivo es efectivo que entra, y una categoría en cero se omite.
+
+`closingCash` es igual a `openingCash` + `netChange` + `fxEffect` + `cashInTransit`, donde `fxEffect` es el efecto de los tipos de cambio sobre el efectivo y `cashInTransit` es el efectivo que se mueve entre cuentas.
+
+- Sin `view`, las secciones son las actividades IFRS: operación, inversión y financiamiento. Con una [Cash Flow View](/api-reference/cash-flow-views), son los grupos de esa View, y `ungrouped` trae las categorías que la View deja fuera.
+- Con `groupBy` `month`, `quarter` o `year`, `periods` trae un estado por cada uno, solo con los totales de las categorías, para que un rango largo siga siendo pequeño. Con `groupBy` `none`, `periods` viene vacío.
+- Para leer una empresa, envía su `entityId`. Para leer toda la Organización, omite `entityId` y envía `currency`. El flujo de cada empresa se valoriza en esa moneda a las tasas publicadas más recientes de `rateDate`, y los movimientos entre empresas del grupo se omiten. `unconvertedCurrencies` lista las monedas funcionales sin tasa, cuyas empresas quedan fuera, y `entities` trae el `openingCash`, `netChange` y `closingCash` de cada empresa. La Organización lee meses completos, del mes de `from` al mes de `to`.
+
+Consulta [Cash flow statement](/api-reference/reports#cash-flow-statement) y [Cash flow statement of the Organization](/api-reference/reports#cash-flow-statement-of-the-organization).
+
+| Entrada | Tipo | Valor por defecto | Descripción |
+| --- | --- | --- | --- |
+| `entityId` | UUID | Todas las empresas de la Organización | Una empresa, de `list_entities`. |
+| `currency` | string | Ninguno | El código de la moneda en que se lee toda la Organización, como `CLP`. Obligatorio sin `entityId`, y se rechaza con él. Para una empresa, envía `presentationCurrency`. |
+| `from` | `YYYY-MM-DD` | 1 de enero del año de `to` | El primer día. |
+| `to` | `YYYY-MM-DD` | La última del mes en curso en Chile, o del mes anterior los días 1 a 5 | El último día. |
+| `groupBy` | enum | `none` | `none`, `month`, `quarter` o `year`. |
+| `view` | string | Las actividades IFRS | El nombre de una Cash Flow View de la Organización. |
+| `basis` | string | Consulta [`basis` y `presentationCurrency`](#basis-y-presentationcurrency) | Solo para una empresa. |
+| `presentationCurrency` | string | La moneda funcional | Solo para una empresa. |
+
+### `basis` y `presentationCurrency`
+
+`get_income_statement`, `get_balance_sheet`, `get_trial_balance`, `get_general_ledger` y `get_cash_flow` aceptan dos entradas opcionales:
+
+- `basis`: el nombre de la [Base contable](/api-reference/bases) que se lee, como `Financiero` o `Tributario`. El informe lee los asientos comunes a todas las Bases más los propios de esa Base. Una empresa que lleva Bases debe nombrar una, y una que no lleva ninguna no nombra ninguna.
+- `presentationCurrency`: un código de moneda distinto de la moneda funcional de la empresa, como `USD`. El informe se traduce a ella (NIC 21) a las tasas de la [Rate Source](/api-reference/fx-rates#rate-sources) de la empresa. Consulta [Reports in a presentation currency](/api-reference/reports#reports-in-a-presentation-currency).
+
+El asistente nombra la Base y la Cash Flow View en lugar de enviar un id. El nombre coincide sin importar mayúsculas ni tildes, así que `operacion` encuentra la View `Operación`. Un nombre equivocado se rechaza con los nombres que existen, por ejemplo:
+
+```text
+Demo SpA has no Basis named IFRS. Its Bases: Financiero, Tributario.
+```
+
+Cada una de estas respuestas indica su `currency` y su `basis` (`null` para una empresa que no lleva Bases). También trae `translation`: `null` en la moneda funcional y, en una moneda de presentación, un objeto con `functionalCurrency`, `rateSource`, `closingRate`, `closingRateDate` y `notices`. `notices` trae `TRANSLATION_CLOSING_RATE_PROVISIONAL` mientras la tasa de cierre todavía puede cambiar. Un informe que no se puede traducir responde uno de los [errores de traducción](/api-reference/reports#translation-errors), como `TRANSLATION_RESERVE_ACCOUNT_MISSING_ERROR`.
 
 ### `list_bank_accounts`
 
@@ -238,6 +322,9 @@ El asistente puede pasarle ese `requestId` a `leave_feedback`. Una entrada que r
 - "¿Qué facturas de Acme SpA están vencidas?"
 - "¿Cuál fue el resultado neto de Acme SpA de enero a junio?"
 - "Muéstrame el balance general de Acme SpA al cierre del mes pasado."
+- "Muéstrame el balance de comprobación de Acme SpA de este año en la Base Tributario."
+- "Repasa cada movimiento de la cuenta 1020 desde julio."
+- "¿Cómo fue nuestro flujo de caja por trimestre este año, entre todas las empresas, en CLP?"
 - "¿Cuánto efectivo tengo entre mis empresas, por moneda?"
 - "¿Qué movimientos de mi cuenta BCI siguen sin conciliar este mes?"
 - "¿Cuáles fueron los mayores egresos de Acme SpA el mes pasado, y a quién?"
