@@ -71,7 +71,7 @@ While a Reimbursement is `needs_review`, `reviewFlags` lists every reason it can
 | --- | --- | --- | --- |
 | `missing_account` | `receipt` | Neither the Reimbursement nor its category has an expense account. | Set `expenseAccountId`, or a `categoryId` whose category has an account. |
 | `waiting_for_invoice` | `invoice` | No Target Invoice is linked. | Wait: it links itself when the supplier's Invoice lands. Or set `targetInvoiceId` yourself. |
-| `invoice_unbooked` | `invoice` | The Target Invoice isn't booked yet. | Book the supplier's Invoice. The Reimbursement then books itself. In the app, click **Contabilizar factura** in the side panel: the booking form opens with the account the Reimbursement books to. |
+| `invoice_unbooked` | `invoice` | The Target Invoice isn't booked yet. | Book the supplier's Invoice. The Reimbursement then books itself. With a **Proveedores por pagar** account in the [setting](#before-you-create-reimbursements), Sintropix can [book the Invoice for you](#booking-the-suppliers-invoice-for-you). In the app, click **Contabilizar factura** in the side panel: the booking form opens with the account the Reimbursement books to. |
 | `invoice_excluded` | `invoice` | The Target Invoice is excluded from the books. | Include it again, or set another `targetInvoiceId`. |
 | `invoice_amount_unavailable` | `invoice` | The Target Invoice owes less than the Reimbursement's `amount`, because something already settled all or part of it. | Set the right Target Invoice, or exclude a duplicate Reimbursement. |
 | `category_mismatch` | `invoice` | The Target Invoice is booked to accounts other than the Reimbursement's expense account. | Fix the category or account, or [book](#post-/reimbursements/reimbursementid/book) with `acceptsInvoiceCategory: true` to accept the Invoice's own booking. `targetInvoice.bookedAccounts` lists the accounts the Invoice is booked to. |
@@ -107,6 +107,33 @@ When you book the Target Invoice, each Reimbursement that targets it books itsel
 
 You can also set or clear `targetInvoiceId` by hand with [`PATCH /reimbursements/:reimbursementId`](#patch-/reimbursements/reimbursementid). In the app, pick the invoice under **Factura del proveedor** in the side panel. If you delete the Target Invoice, the Reimbursement loses its link.
 
+### Booking the supplier's Invoice for you
+
+When `invoice_unbooked` is the only flag that holds an approved `invoice` Reimbursement, Sintropix can book its Target Invoice itself, and then book the Reimbursement. The Invoice books from its DTE, dated on the Invoice's issue date:
+
+| Line | Account | Amount |
+| --- | --- | --- |
+| Debit | The Reimbursement's expense account: its own, or its category's | The DTE's net amount |
+| Debit | The same expense account | The DTE's exempt amount |
+| Debit | The **IVA crédito fiscal** account of the setting | The DTE's IVA |
+| Credit | The **Proveedores por pagar** account of the setting, with the supplier as Partner. This line is the Invoice's Control Line | The Invoice's total |
+
+Lines with no amount are left out. So a factura exenta (34) books the exempt amount and the total, and a factura (33) books the net amount, the IVA, and the total. The Reimbursement then books as [What booking posts](#what-booking-posts) describes, on its `expenseDate`, and settles the Invoice.
+
+Sintropix books the Invoice only when all of these hold:
+
+- The setting names a `supplierPayableAccountId`. To book an Invoice with IVA, it also needs a `vatCreditAccountId`. Without it, only Invoices with no IVA book.
+- The Target Invoice is unbooked, not excluded, and backed by a DTE.
+- The Reimbursement has an expense account, of its own or from its category.
+- The Reimbursement's `amount` and `currency` are the Invoice's total and currency, and the currency is the Entity's functional currency.
+- The lines balance. A factura de compra (46), whose total leaves out the IVA withheld, doesn't balance, so you book it yourself.
+
+Sintropix tries when you approve the Reimbursement or create it with `approved: true`, when a [Reimbursement Feed](/api-reference/reimbursement-feeds) lands or updates it, when its Target Invoice lands, and when you save the setting with [`PUT /reimbursement-setting`](#put-/reimbursement-setting). A save retries every approved Reimbursement of the Entity that waits on an unbooked Target Invoice.
+
+If the booking is refused, for example because the Invoice's issue date is on or before the [ledger lock date](/api-reference/entities#patch-/api/entities/entityid/ledger-lock-date), or an account [requires a Dimension](/api-reference/dimensions#required-dimensions), nothing is booked. The Invoice stays unbooked and the Reimbursement keeps `invoice_unbooked`. Book the Invoice yourself.
+
+In the Invoice's **Actividad**, this booking shows **Rendiciones** as its author. In the [audit trail](/api-reference/audit-trail), its `declaredActor` is `reimbursement`.
+
 ## Before you create Reimbursements
 
 Rendiciones needs two settings. Set them in **Configuración → Rendiciones**, at `/{entityId}/settings/reimbursements`, or through the API:
@@ -116,11 +143,16 @@ Rendiciones needs two settings. Set them in **Configuración → Rendiciones**, 
 
 You can create Reimbursements before you set either one. Without the account, approved Reimbursements wait in review, and booking one by hand is refused with `409` and `REIMBURSEMENT_SETTING_NOT_SET_ERROR`.
 
+Two more accounts of the setting are optional. With them, Sintropix [books the supplier's Invoice for you](#booking-the-suppliers-invoice-for-you) when nobody has:
+
+- **Proveedores por pagar**: a `liability` account with the sub-type `payable`, which the Invoice's total credits.
+- **IVA crédito fiscal**: an `asset` account, which the Invoice's IVA debits.
+
 To let submitters pick what an expense was instead of an account, also create the Entity's [Reimbursement Categories](#reimbursement-categories) and give each one its expense account.
 
 While the setting names an account, the account keeps its sub-type: a change is refused with `409` and `LEDGER_ACCOUNT_FACT_PINNED_ERROR`. To change it, name another account first.
 
-<AppLink url="https://app.sintropix.com/{entityId}/settings/reimbursements" note="Configuración → Rendiciones: Aprobador and Cuenta por pagar in the page header, and the categories below. Each pick saves at once." />
+<AppLink url="https://app.sintropix.com/{entityId}/settings/reimbursements" note="Configuración → Rendiciones: Aprobador, Cuenta por pagar, Proveedores por pagar, and IVA crédito fiscal in the page header, and the categories below. Each pick saves at once." />
 
 ## Report a rendition to Erwin
 
@@ -550,19 +582,25 @@ Read the Entity's Rendiciones setting.
 | `setting` | object or null | The setting, or `null` when the Entity has none yet. |
 | `setting.entityId` | uuid | The Entity. |
 | `setting.payableAccountId` | uuid | The **Rendición por pagar** account that booking credits. |
+| `setting.supplierPayableAccountId` | uuid or null | The **Proveedores por pagar** account that [booking the supplier's Invoice for you](#booking-the-suppliers-invoice-for-you) credits. `null` when none is set. |
+| `setting.vatCreditAccountId` | uuid or null | The **IVA crédito fiscal** account that booking the supplier's Invoice debits with its IVA. `null` when none is set. |
 | `setting.createdAt`, `setting.updatedAt` | ISO datetime | Row timestamps. |
 
 ## PUT `/reimbursement-setting`
 
 `PUT /api/entities/:entityId/reimbursement-setting`
 
-Create or replace the Entity's setting. A change applies to what books after it. Reimbursements already booked keep their booking.
+Create or replace the Entity's setting. The body replaces the whole setting, so an optional account you leave out is cleared. A change applies to what books after it. Reimbursements already booked keep their booking.
+
+A save also [books the Target Invoice](#booking-the-suppliers-invoice-for-you) of each approved Reimbursement of the Entity that waits only on it, when it can. The response carries the setting alone, so read the Reimbursements and Invoices again to see what booked.
 
 **Body**
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `payableAccountId` | uuid | Yes | An account of the Entity with the sub-type `reimbursement_payable`. Otherwise `400` with `REIMBURSEMENT_SETTING_ACCOUNT_INELIGIBLE_ERROR`. |
+| `supplierPayableAccountId` | uuid or null | No | An account of the Entity with the sub-type `payable`. Otherwise `400` with `REIMBURSEMENT_SETTING_ACCOUNT_INELIGIBLE_ERROR`. `null` or left out for none. |
+| `vatCreditAccountId` | uuid or null | No | An `asset` account of the Entity. Otherwise `400` with `REIMBURSEMENT_SETTING_ACCOUNT_INELIGIBLE_ERROR`. `null` or left out for none. |
 
 **Response:** the same shape as `GET /reimbursement-setting`.
 
@@ -571,7 +609,11 @@ curl -X PUT "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursement-set
   -H "x-api-key: $SINTROPIX_API_KEY" \
   -H "x-audit-actor: my-agent" \
   -H "Content-Type: application/json" \
-  -d '{ "payableAccountId": "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f" }'
+  -d '{
+    "payableAccountId": "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+    "supplierPayableAccountId": "3d4e5f6a-7b8c-4d9e-0f1a-2b3c4d5e6f7a",
+    "vatCreditAccountId": "4e5f6a7b-8c9d-4e0f-1a2b-3c4d5e6f7a8b"
+  }'
 ```
 
 ## GET `/organizations/:organizationId/reimbursement-approver`
@@ -639,7 +681,7 @@ curl -X PUT "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/reimbu
 | `REIMBURSEMENT_NOT_APPROVER_ERROR` | `403` | You aren't the Approver, and the request isn't a Superadmin's signed-in session. `params.approverUserId` names who is. |
 | `REIMBURSEMENT_APPROVER_INELIGIBLE_ERROR` | `400` | The User isn't a `client` member of the Organization. `params.userId`. |
 | `REIMBURSEMENT_SETTING_NOT_SET_ERROR` | `409` | The Entity has no Rendición por pagar account, so nothing books. `params.entityId`. |
-| `REIMBURSEMENT_SETTING_ACCOUNT_INELIGIBLE_ERROR` | `400` | The account isn't an account of the Entity with the sub-type `reimbursement_payable`. `params.ledgerAccountId`. |
+| `REIMBURSEMENT_SETTING_ACCOUNT_INELIGIBLE_ERROR` | `400` | The account doesn't fit its field: `payableAccountId` needs the sub-type `reimbursement_payable`, `supplierPayableAccountId` the sub-type `payable`, and `vatCreditAccountId` an `asset` account, all of the Entity. `params.ledgerAccountId`. |
 | `REIMBURSEMENT_CATEGORY_NOT_FOUND_ERROR` | `404` | No category of the Entity has this id. `params.reimbursementCategoryId`. |
 | `REIMBURSEMENT_CATEGORY_ALREADY_EXISTS_ERROR` | `409` | A category with this `id` already exists. When you retry a request, treat it as created. `params.reimbursementCategoryId`. |
 | `REIMBURSEMENT_CATEGORY_NAME_TAKEN_ERROR` | `409` | Another category of the Entity has this name. `params.name`. |

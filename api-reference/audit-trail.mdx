@@ -380,7 +380,7 @@ Some changes are made by Sintropix on its own, on a schedule, with no request be
 
 A run that writes for several Organizations opens a separate envelope for each write, and each envelope belongs to one Organization only. So you see only your own Organization's changes. Every envelope of one run carries the same `declaredTrigger`: group on it to read a run as one.
 
-A booking from a vendor's [Booking Template](/api-reference/partners#booking-templates) during the Source Feed sync keeps the `booking-template` declared actor and carries the run's `declaredTrigger`. A sync you [start on demand](/api-reference/source-feeds#post-/source-feeds/sourcefeedid/sync) keeps the route, method, and actor of that request.
+A booking from a vendor's [Booking Template](/api-reference/partners#booking-templates) during the Source Feed sync keeps the `booking-template` declared actor and carries the run's `declaredTrigger`. When a Reimbursement [books its supplier's Invoice](/api-reference/reimbursements#booking-the-suppliers-invoice-for-you), that booking carries the `reimbursement` declared actor, and the app shows **Rendiciones**. A sync you [start on demand](/api-reference/source-feeds#post-/source-feeds/sourcefeedid/sync) keeps the route, method, and actor of that request.
 
 <Note>
   Background jobs didn't always write envelopes. Before, only the Source Feed sync's Standing and Tax Period updates and its Booking Template bookings had one, with the method `CRON`. Older changes of the other jobs have no envelope, so they are not in the Log, the Actividad, or the feed.
