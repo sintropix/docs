@@ -275,7 +275,7 @@ In those cases, type the rate yourself.
 
 ## POST `/fx-rates/sync` (staff only)
 
-Force a sync of published rates from every publisher. The response summarizes what was fetched and stored. Every series is fetched independently, so one failing series does not withhold the others.
+Force a sync of published rates from every publisher, or of one series you name. The response summarizes what was fetched and stored. Every series is fetched independently, so one failing series does not withhold the others.
 
 **Body**
 
@@ -283,6 +283,7 @@ Force a sync of published rates from every publisher. The response summarizes wh
 | --- | --- | --- | --- |
 | `startDate` | string (`YYYY-MM-DD`) | No | First `rateDate` to fetch. Must be given together with `endDate`, and be on or before it. |
 | `endDate` | string (`YYYY-MM-DD`) | No | Last `rateDate` to fetch. Must be given together with `startDate`. |
+| `seriesPair` | object | No | One series to sync alone, as `{ baseCurrency, quoteCurrency, series }`. Omit it to sync every series. |
 
 A given range applies to every publisher. An empty body (or no body) syncs each publisher's default window:
 
@@ -295,9 +296,24 @@ A given range applies to every publisher. An empty body (or no body) syncs each 
 
 The value of the Cayman dollar is fixed, so the sync doesn't fetch it.
 
+### Sync one series
+
+Set `seriesPair` to sync one series and leave every other series untouched, for example to load the history of one rate. Name a pair and series from the [rate series](#rate-series) table, such as `{ "baseCurrency": "USD", "quoteCurrency": "CLP", "series": "dolar_observado" }`. The response then lists only that series. Combine it with `startDate` and `endDate` to choose the window, or omit them to use its publisher's default window.
+
+If the sync doesn't collect the pair you name, for example `KYD/USD` `cayman_dollar_value` or a pair the series doesn't publish, the request is refused with `400` and `FX_SERIES_NOT_COLLECTED_ERROR`, and nothing is fetched. Its `params` repeat the pair you sent:
+
+```json
+{
+  "code": "FX_SERIES_NOT_COLLECTED_ERROR",
+  "params": { "baseCurrency": "USD", "quoteCurrency": "CLP", "series": "tipo_cambio_observado" }
+}
+```
+
+To load several years, send one request per window, such as one per calendar year.
+
 When a publisher now publishes a different value for a stored rate, the sync replaces the stored value and reports it in `revisedRates`.
 
-**Response:** `{ series: [...] }`, one entry per series and pair, Banco Central de Chile first:
+**Response:** `{ series: [...] }`, one entry per series and pair synced, Banco Central de Chile first:
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -331,6 +347,25 @@ curl -X POST "https://api.sintropix.com/api/fx-rates/sync" \
 }
 ```
 
+Sync one series over one year:
+
+```bash
+curl -X POST "https://api.sintropix.com/api/fx-rates/sync" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "x-audit-reason: Load 2019 USD/CLP history" \
+  -H "Content-Type: application/json" \
+  -d '{ "startDate": "2019-01-01", "endDate": "2019-12-31", "seriesPair": { "baseCurrency": "USD", "quoteCurrency": "CLP", "series": "dolar_observado" } }'
+```
+
+```json
+{
+  "series": [
+    { "baseCurrency": "USD", "quoteCurrency": "CLP", "series": "dolar_observado", "fetched": 247, "inserted": 247, "revisedRates": [] }
+  ]
+}
+```
+
 <Note>
   This route requires the `staff` Role in at least one Organization. Other callers receive `403` with `PERMISSION_DENIED_ERROR`.
 </Note>
@@ -340,7 +375,7 @@ curl -X POST "https://api.sintropix.com/api/fx-rates/sync" \
 | Status | Meaning |
 | --- | --- |
 | `200` | Success. |
-| `400` | Validation error on query or body, such as a missing or unknown `rateSource`, or missing `x-audit-actor` or `x-audit-reason` on an API-key sync call. |
+| `400` | Validation error on query or body, such as a missing or unknown `rateSource`, or missing `x-audit-actor` or `x-audit-reason` on an API-key sync call. A sync whose `seriesPair` the sync doesn't collect answers `FX_SERIES_NOT_COLLECTED_ERROR`. |
 | `403` | `POST /sync` called by a User with no `staff` Role in any Organization. |
 | `404` | An Entity lookup found no rate (`FX_RATE_NOT_FOUND_ERROR`), or the Entity's country has no Rate Source (`FX_RATE_SOURCE_NOT_FOUND_ERROR`). See [Errors](#get-/entities/entityid/fx-rate). |
 
