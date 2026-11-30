@@ -69,16 +69,25 @@ While a Reimbursement is `needs_review`, `reviewFlags` lists every reason it can
 
 | Flag | Receipt Kind | Meaning | What to do |
 | --- | --- | --- | --- |
-| `missing_account` | `receipt` | Neither the Reimbursement nor its category has an expense account. | Set `expenseAccountId`, or a `categoryId` whose category has an account. |
+| `missing_account` | Both | Neither the Reimbursement nor its category has an expense account. On an `invoice`, it appears beside `invoice_unbooked`. | Set `expenseAccountId`, or a `categoryId` whose category has an account. |
 | `waiting_for_invoice` | `invoice` | No Target Invoice is linked. | Wait: it links itself when the supplier's Invoice lands. Or set `targetInvoiceId` yourself. |
-| `invoice_unbooked` | `invoice` | The Target Invoice isn't booked yet. | Book the supplier's Invoice. The Reimbursement then books itself. With a **Proveedores por pagar** account in the [setting](#before-you-create-reimbursements), Sintropix can [book the Invoice for you](#booking-the-suppliers-invoice-for-you). In the app, click **Contabilizar factura** in the side panel: the booking form opens with the account the Reimbursement books to. |
+| `invoice_unbooked` | `invoice` | The Target Invoice isn't booked yet. Other flags beside it say [why Sintropix can't book the Invoice for you](#booking-the-suppliers-invoice-for-you). | Fix what those flags name, or book the supplier's Invoice yourself. The Reimbursement then books itself. In the app, click **Contabilizar factura** in the side panel: the booking form opens with the account the Reimbursement books to. |
 | `invoice_excluded` | `invoice` | The Target Invoice is excluded from the books. | Include it again, or set another `targetInvoiceId`. |
 | `invoice_amount_unavailable` | `invoice` | The Target Invoice owes less than the Reimbursement's `amount`, because something already settled all or part of it. | Set the right Target Invoice, or exclude a duplicate Reimbursement. |
 | `category_mismatch` | `invoice` | The Target Invoice is booked to accounts other than the Reimbursement's expense account. | Fix the category or account, or [book](#post-/reimbursements/reimbursementid/book) with `acceptsInvoiceCategory: true` to accept the Invoice's own booking. `targetInvoice.bookedAccounts` lists the accounts the Invoice is booked to. |
 | `currency_mismatch` | `invoice` | The Target Invoice is in another currency than the Reimbursement. | Set the right Target Invoice. |
+| `invoice_total_mismatch` | `invoice` | The Reimbursement's `amount` isn't the Target Invoice's total, for example because it includes a tip. Appears beside `invoice_unbooked`. | Check that it's the right Target Invoice, or book the Invoice yourself. |
+| `invoice_foreign_currency` | `invoice` | The Target Invoice or its DTE isn't in the Entity's functional currency. Appears beside `invoice_unbooked`. | Book the Invoice yourself. |
+| `invoice_period_locked` | `invoice` | The Target Invoice's issue date is on or before the Entity's [ledger lock date](/api-reference/entities#patch-/api/entities/entityid/ledger-lock-date). Appears beside `invoice_unbooked`. | Move the lock date, or book the Invoice yourself. |
+| `invoice_dte_missing` | `invoice` | The Target Invoice has no DTE to read its net, exempt, and IVA amounts from. Appears beside `invoice_unbooked`. | Book the Invoice yourself. |
+| `invoice_standing_incompatible` | `invoice` | The SII holds the Target Invoice as claimed or annulled. Appears beside `invoice_unbooked`. | Check the Invoice, or set another `targetInvoiceId`. |
+| `dte_figures_missing` | `invoice` | The DTE doesn't state the Invoice's net, exempt, or IVA amount. Appears beside `invoice_unbooked`. | Book the Invoice yourself. |
+| `dte_figures_unbalanced` | `invoice` | The DTE's net, exempt, and IVA amounts don't add up to the Invoice's total. Appears beside `invoice_unbooked`. | Book the Invoice yourself. |
+| `supplier_payable_account_missing` | `invoice` | The [setting](#before-you-create-reimbursements) names no **Proveedores por pagar** account. Appears beside `invoice_unbooked`. | Set `supplierPayableAccountId` in the setting, or book the Invoice yourself. |
+| `vat_credit_account_missing` | `invoice` | The DTE has IVA and the [setting](#before-you-create-reimbursements) names no **IVA crédito fiscal** account. Appears beside `invoice_unbooked`. | Set `vatCreditAccountId` in the setting, or book the Invoice yourself. |
 | `period_locked` | Both | The `expenseDate`, which the booking is dated on, is on or before the Entity's [ledger lock date](/api-reference/entities#patch-/api/entities/entityid/ledger-lock-date). | Move the lock date, or exclude the Reimbursement. |
 
-`category_mismatch` is the only flag you can book over. An `invoice` with no expense account, of its own or from its category, never gets `category_mismatch`. In the app, the side panel lists the flags under **Por qué espera**, each with a hint. On `category_mismatch`, it shows the **Cuenta de la factura** beside the **Cuenta de la rendición**, with **Contabilizar con la cuenta de la factura** and **Abrir factura**.
+`category_mismatch` is the only flag you can book over. An `invoice` with no expense account, of its own or from its category, never gets `category_mismatch`. In the app, the side panel lists the flags under **Por qué espera**, each with a hint. On `invoice_total_mismatch`, the hint shows the Reimbursement's amount and the Invoice's total. On `supplier_payable_account_missing` and `vat_credit_account_missing`, **Abrir configuración de Rendiciones** opens the setting. On `category_mismatch`, it shows the **Cuenta de la factura** beside the **Cuenta de la rendición**, with **Contabilizar con la cuenta de la factura** and **Abrir factura**.
 
 ## What booking posts
 
@@ -120,17 +129,18 @@ When `invoice_unbooked` is the only flag that holds an approved `invoice` Reimbu
 
 Lines with no amount are left out. So a factura exenta (34) books the exempt amount and the total, and a factura (33) books the net amount, the IVA, and the total. The Reimbursement then books as [What booking posts](#what-booking-posts) describes, on its `expenseDate`, and settles the Invoice.
 
-Sintropix books the Invoice only when all of these hold:
+Sintropix books the Invoice only when all of these hold. Each condition that fails adds its [review flag](#review-flags) beside `invoice_unbooked`, so you see why the Invoice waits:
 
-- The setting names a `supplierPayableAccountId`. To book an Invoice with IVA, it also needs a `vatCreditAccountId`. Without it, only Invoices with no IVA book.
-- The Target Invoice is unbooked, not excluded, and backed by a DTE.
-- The Reimbursement has an expense account, of its own or from its category.
-- The Reimbursement's `amount` and `currency` are the Invoice's total and currency, and the currency is the Entity's functional currency.
-- The lines balance. A factura de compra (46), whose total leaves out the IVA withheld, doesn't balance, so you book it yourself.
+- The setting names a `supplierPayableAccountId` (`supplier_payable_account_missing`). To book an Invoice with IVA, it also needs a `vatCreditAccountId` (`vat_credit_account_missing`). Without it, only Invoices with no IVA book.
+- The Target Invoice is unbooked, not excluded, and backed by a DTE (`invoice_dte_missing`) that the SII doesn't hold as claimed or annulled (`invoice_standing_incompatible`).
+- The Reimbursement has an expense account, of its own or from its category (`missing_account`).
+- The Reimbursement's `currency` and `amount` are the Invoice's currency (`currency_mismatch`) and total (`invoice_total_mismatch`), and the Invoice is in the Entity's functional currency (`invoice_foreign_currency`).
+- The Invoice's issue date is after the [ledger lock date](/api-reference/entities#patch-/api/entities/entityid/ledger-lock-date) (`invoice_period_locked`).
+- The DTE states its net, exempt, and IVA amounts (`dte_figures_missing`), and the lines balance (`dte_figures_unbalanced`). A factura de compra (46), whose total leaves out the IVA withheld, doesn't balance, so you book it yourself.
 
 Sintropix tries when you approve the Reimbursement or create it with `approved: true`, when a [Reimbursement Feed](/api-reference/reimbursement-feeds) lands or updates it, when its Target Invoice lands, and when you save the setting with [`PUT /reimbursement-setting`](#put-/reimbursement-setting). A save retries every approved Reimbursement of the Entity that waits on an unbooked Target Invoice.
 
-If the booking is refused, for example because the Invoice's issue date is on or before the [ledger lock date](/api-reference/entities#patch-/api/entities/entityid/ledger-lock-date), or an account [requires a Dimension](/api-reference/dimensions#required-dimensions), nothing is booked. The Invoice stays unbooked and the Reimbursement keeps `invoice_unbooked`. Book the Invoice yourself.
+If the ledger refuses the booking, for example because an account [requires a Dimension](/api-reference/dimensions#required-dimensions), nothing is booked. The Invoice stays unbooked and the Reimbursement keeps `invoice_unbooked` with no other flag beside it. Book the Invoice yourself.
 
 In the Invoice's **Actividad**, this booking shows **Rendiciones** as its author. In the [audit trail](/api-reference/audit-trail), its `declaredActor` is `reimbursement`.
 
