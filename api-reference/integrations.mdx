@@ -1234,7 +1234,7 @@ To choose the mode, open the Integration's panel and pick **Por entidad** or **G
 
 #### When the group can be exported
 
-The group is every Entity of the Organization, and it follows the same rules as a [Consolidation Scope](/api-reference/consolidation#scope-currency-and-rates). The Integration's `groupExportRefusal` states why it can't be exported, and the Entities the reason names:
+The group is every Entity of the Organization, and it follows the same rules as a [Consolidation Scope](/api-reference/consolidation#scope-and-currency). The Integration's `groupExportRefusal` states why it can't be exported, and the Entities the reason names:
 
 | `reason` | When | What to do |
 | --- | --- | --- |
@@ -1267,7 +1267,7 @@ A `group` export writes the same **Libro mayor** tab, so formulas and pivot tabl
 | **Crédito presentación** | At the end | **Crédito**, in the presentation currency |
 | **Saldo presentación** | At the end | The Group Account's running balance, in the presentation currency |
 
-Each [Fiscal Year](#choose-where-the-export-starts) from the start you chose is consolidated on its own, oldest first. Its rows are the lines of the [Consolidated Ledger](/api-reference/consolidation#consolidated-ledger), the same lines the consolidated reports add up. They include each Entity's Revaluation Entries, and the **Eliminación** rows that reverse a linked open item's Revaluation lines, as described in [Revaluation in consolidated reports](/api-reference/consolidation#revaluation-in-consolidated-reports). Within a Fiscal Year, each Group Account, in code order, opens with its Entities' **Saldo inicial** rows, then lists its Entities' lines and its eliminations by date. A Fiscal Year with no line writes no row, not even a **Redondeo**. The rows of each kind are:
+Each [Fiscal Year](#choose-where-the-export-starts) from the start you chose is consolidated on its own, oldest first. Its rows are the lines of the [Consolidated Ledger](/api-reference/consolidation#consolidated-ledger), in each Entity's functional currency. Unlike the consolidated reports, the tab doesn't translate them through the group's Rate Source: it converts them with the rates in **Tipos de cambio**, so it has no Translation Entries. They include each Entity's Revaluation Entries, and the **Eliminación** rows that reverse a linked open item's Revaluation lines, as described in [Revaluation in consolidated reports](/api-reference/consolidation#revaluation-in-consolidated-reports). Within a Fiscal Year, each Group Account, in code order, opens with its Entities' **Saldo inicial** rows, then lists its Entities' lines and its eliminations by date. A Fiscal Year with no line writes no row, not even a **Redondeo**. The rows of each kind are:
 
 - **Saldo inicial** and **Entidad**: the Entity's rows, as the `per_entity` tab writes them, with **Saldo** as the running balance of the Entity's own account. Unlike the `per_entity` tab, an account that carries nothing into the Fiscal Year has no **Saldo inicial** row, even when it has lines in the year. Each Entity's result of closed years that no account carries opens the year as a **Saldo inicial** row with **Cuenta grupo** set to *Resultado de ejercicios anteriores sin cerrar*.
 - **Eliminación**: reverses a linked line in full on the later date of its Link, with the line's Entity, account, Contact, and Dimensions, on the other side. It has no **Saldo**, because it isn't in any Entity's books. A Link eliminated before the Fiscal Year is carried in on its first day, with *Saldo inicial* in the **Glosa**.
@@ -1300,7 +1300,7 @@ From row 6, the tab holds one row for each functional currency of the group. A c
 | **Tasa en uso** | **Usado** when you typed one, otherwise **Sugerido**. The presentation formulas read this column | Sintropix |
 | **Fuente** | Where the suggestion comes from, or a reminder to type the rate in **Usado** when none is published | Sintropix |
 
-A rate is the number of units of the functional currency that one unit of the presentation currency is worth, as in the [consolidated reports](/api-reference/consolidation#scope-currency-and-rates). To present a CLP Entity in USD at 1 USD = 950 CLP, type `950` in **Usado** on the `CLP` row.
+A rate is the number of units of the functional currency that one unit of the presentation currency is worth. To present a CLP Entity in USD at 1 USD = 950 CLP, type `950` in **Usado** on the `CLP` row.
 
 To change the presentation currency, type it in **B1** and sync again, so that **Sugerido** is computed for the new currency. Check your **Usado** rates too, because they are still quoted in the old currency. If you delete or rename the tab, the presentation columns show `#REF!` until the next export creates it again, with the default presentation currency and an empty **Usado**.
 

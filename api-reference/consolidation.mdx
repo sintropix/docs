@@ -10,7 +10,7 @@ A **Consolidation Scope** is a set of Entities of one Organization that you read
 
 An [Intercompany Link](/api-reference/intercompany-links) joins two lines, one in each of two Entities, that are the two halves of one position or flow between them: a receivable and its payable, or a revenue and its expense. A consolidated report eliminates a Link when both of its Entities are in the Scope. A line that's in no Link is never eliminated, so link every intercompany line you want the reports to cancel.
 
-A consolidated report reads the books each time you call it. It posts nothing and stores nothing. It reads each Entity's books as the Entity's own reports do, [Revaluation Entries](/api-reference/ledger-entries#revaluation-entries) included, so an Entity's column carries its foreign monetary items at the closing rate. See [Revaluation in consolidated reports](#revaluation-in-consolidated-reports).
+A consolidated report reads the books each time you call it. It posts nothing and stores nothing. It reads each Entity's books as the Entity's own reports do, [Revaluation Entries](/api-reference/ledger-entries#revaluation-entries) included, so an Entity's column carries its foreign monetary items at the closing rate. See [Revaluation in consolidated reports](#revaluation-in-consolidated-reports). An Entity that keeps another functional currency than the presentation currency is translated through the group's Rate Source. See [Translation in consolidated reports](#translation-in-consolidated-reports).
 
 There are three reads:
 
@@ -27,25 +27,20 @@ A consolidated report reads the books of several Entities, so it asks for access
 - **Use an API key of all Entities.** Create the key with **Todas las entidades** under **Alcance** (see [Get an API Key](/guides/api-keys#key-scope)). A key scoped to listed Entities gets `403` with `PERMISSION_DENIED_ERROR`, even when it lists every Entity of the Scope.
 - **Any Role can read it**, `viewer` included. See [Access and roles](/api-reference/overview#access-and-roles).
 
-## Scope, currency, and rates
+## Scope and currency
 
 Every consolidated read takes the same query parameters for its Scope and its presentation currency:
 
 | Param | Type | Required | Description |
 | --- | --- | --- | --- |
 | `entityIds` | UUID | Yes | An Entity of the Organization in the Scope. Repeat the parameter once per Entity. An Entity can appear only once. |
-| `presentationCurrency` | string | Yes | Currency every amount is in, for example `CLP` |
-| `presentationRates` | string | Conditional | One `CURRENCY:rate` for each functional currency of the Scope other than `presentationCurrency`, where one unit of the presentation currency equals `rate` units of `CURRENCY`. Repeat the parameter once per currency. The rate is a positive decimal string. |
+| `presentationCurrency` | string | Yes | Currency every amount is in, for example `CLP`. An Entity that keeps another functional currency is [translated](#translation-in-consolidated-reports) into it. |
 
-Every presentation amount is the functional amount divided by its Entity's rate, rounded half up to the minor unit of the presentation currency. An Entity whose functional currency is the presentation currency isn't converted. One rate applies to every line of that currency, whatever its date.
+An Entity whose functional currency is the presentation currency isn't translated: its amounts are its functional amounts. Every other Entity is translated through the group's Rate Source, each line at the rate of its own day. You don't send a rate.
 
-Each line is converted and rounded once, on its own: what a Ledger Account carries into the Fiscal Year, a line of the year, and an elimination. Every other amount is a sum of those rounded lines. So a Trial Balance cell, a month of the Income Statement, and the closing balance of the Consolidated Ledger behind them always add up the same lines to the same amount.
+Each line is translated and rounded once, on its own: what a Ledger Account carries into the Fiscal Year, a line of the year, a line of a Translation Entry, and an elimination. Every other amount is a sum of those rounded lines. So a Trial Balance cell, a month of the Income Statement, and the closing balance of the Consolidated Ledger behind them always add up the same lines to the same amount.
 
-<Note>
-  The rate goes in the direction of `presentationCurrency`. To read a USD Entity in CLP at 1 USD = 1.000 CLP, send `presentationCurrency=CLP&presentationRates=USD:0.001`, because 1 CLP equals 0.001 USD. To read a CLP Entity in USD at the same rate, send `presentationCurrency=USD&presentationRates=CLP:1000`.
-</Note>
-
-Each read also takes its own date or period parameters, listed in its section. No other query parameter is accepted. An unknown one returns `400`.
+Each read also takes its own date or period parameters, listed in its section. No other query parameter is accepted. An unknown one returns `400`, and so does `presentationRates`: the consolidated reports no longer take a typed rate.
 
 A request is refused, and nothing is read, when:
 
@@ -55,8 +50,8 @@ A request is refused, and nothing is read, when:
 | `404` | `CONSOLIDATION_SCOPE_ENTITY_NOT_FOUND_ERROR` | An Entity isn't of the Organization. `params.entityId` names it. |
 | `422` | `CONSOLIDATION_SCOPE_FISCAL_YEARS_DIFFER_ERROR` | The Entities start their Fiscal Year in different months. `params.entityIds` and `params.fiscalYearStartMonths` name two of them. |
 | `422` | `CONSOLIDATION_SCOPE_ENTITY_KEEPS_BASES_ERROR` | An Entity has at least one [Basis](/api-reference/bases). `params.entityId` names it. |
-| `400` | `PRESENTATION_RATE_MISSING_ERROR` | A functional currency of the Scope has no rate. `params.currency` names it. |
-| `400` | `PRESENTATION_RATE_NOT_POSITIVE_ERROR` | A rate is zero or negative. `params.currency` and `params.presentationRate` name it. |
+| `409` | `GROUP_RATE_SOURCE_MISSING_ERROR` | An Entity of the Scope keeps another functional currency than `presentationCurrency`, and the group has no Rate Source. `params.organizationId` names the Organization. Choose one with [`PATCH /organizations/:organizationId/group-rate-source`](/api-reference/organizations#patch-/organizations/organizationid/group-rate-source). |
+| `409` | `GROUP_TRANSLATION_BLOCKED_ERROR` | Some Entities of the Scope can't be translated. `params.blockers` lists every cause. See [Translation refusals](#translation-refusals). |
 
 ### Accounting checks
 
@@ -71,7 +66,6 @@ Each item in a response's `entities` is one Entity of the Scope, in the order of
 | `id` | UUID | Entity id |
 | `name` | string | Entity name |
 | `currency` | string | The Entity's functional currency |
-| `presentationRate` | decimal string or null | Rate applied to the Entity; `null` when its functional currency is the presentation currency |
 
 ### Amounts
 
@@ -97,7 +91,7 @@ Totals and checks add up the own amounts only. So every column of the Trial Bala
 
 ### Differences
 
-The two lines of a Link carry the same amount, but each Entity converts it to the presentation currency at its own rate. What their presentation amounts don't cancel, and a Link that isn't eliminated yet, are listed in `differences`. Each item:
+The two lines of a Link carry the same amount, but each side is translated at the rate of its own day, or not at all when its Entity keeps the presentation currency. What their presentation amounts don't cancel, and a Link that isn't eliminated yet, are listed in `differences`. Each item:
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -116,16 +110,79 @@ Each item in `intercompanyLinks`:
 The kinds:
 
 - **`unrevalued`** (**Diferencia sin revaluar**): every line of an eliminated Link is on an asset or liability account, and a foreign-currency line among them isn't carried at the closing rate on the report's date. That happens when the line's account isn't a [Monetary Account](/api-reference/chart-of-accounts#monetary-accounts), when the account is revalued as one balance (`tracking: "balance"`), or when the line's month has no closing rate yet. A revaluation would remove it. Only the Trial Balance shows it.
-- **`translation`** (**Diferencia de conversión**): any other eliminated Link whose two sides don't cancel, such as a revalued receivable and its payable read at a presentation rate other than the closing rate. It comes from the fixed rate, and no revaluation removes it.
+- **`translation`** (**Diferencia de conversión**): any other eliminated Link whose two sides don't cancel. It comes from translating the two sides at the rates of their own days, such as an intragroup sale booked on one day and its cost on another, and from rounding each line to the minor unit. No revaluation removes it. In the Income Statement it's [other comprehensive income](#conversion-difference), not part of the result.
 - **`inTransit`** (**En tránsito, sin eliminar**): one line of the Link is in the report and the other is dated after it. Nothing eliminates the Link yet, so the line stays in its Entity's column and in Consolidado.
 
 The `unrevalued` and `translation` amounts sit in the Eliminaciones and Consolidado columns. The `inTransit` amount is a memo: no column adds it up, because its line already counts in its Entity's column.
+
+## Translation in consolidated reports
+
+An Entity whose functional currency isn't `presentationCurrency` is translated the way its own [report in a presentation currency](/api-reference/reports#reports-in-a-presentation-currency) is, under IAS 21, but through the group's Rate Source instead of its own country's:
+
+- **Each line** is translated at the rate of its entry date, and each Revaluation line at the rate of the day it values.
+- **Its [Translation Entries](/api-reference/ledger-entries#translation-entries)** are lines of its column. They restate its asset and liability accounts at the closing rate, against its Translation Reserve Account.
+- **What it carries into the Fiscal Year** is its translated balance at the start of the year, over its whole history.
+
+Its Translation Reserve Account also takes the rounding cents of its translated lines, so each Entity's column balances on its own. When the group's Rate Source is the Entity's own, its column equals its own translated report.
+
+The group's Rate Source is the one the Organization chooses with [`PATCH /organizations/:organizationId/group-rate-source`](/api-reference/organizations#patch-/organizations/organizationid/group-rate-source), or by default the Rate Source of its parent's country.
+
+### What a translated Entity needs
+
+A Scope whose Entities all keep the presentation currency needs nothing more. For each Entity that's translated, the read needs:
+
+1. **A group Rate Source.** Without one, the read answers `409` with `GROUP_RATE_SOURCE_MISSING_ERROR`.
+2. **A Translation Reserve Account.** Mark one equity account of the Entity with the `translation_reserve` [sub-type](/api-reference/chart-of-accounts#the-translation-reserve-account).
+3. **Rates for its pair.** The group's Rate Source must publish a rate between the presentation currency and the Entity's functional currency on or before the first day the Entity's books need one. Books older than the Rate Source's first rate can't be translated.
+
+### Translation refusals
+
+Nothing is translated in part. When any Entity of the Scope can't be translated, the read answers `409` once, with `GROUP_TRANSLATION_BLOCKED_ERROR`. `params.blockers` lists every cause of every such Entity, so you can fix the group in one pass. An Entity with two causes appears twice. Each blocker is `{ code, params }`, with the code its own translated report would answer:
+
+| Blocker `code` | `params` | What to do |
+| --- | --- | --- |
+| `TRANSLATION_RESERVE_ACCOUNT_MISSING_ERROR` | `{ entityId }` | Give that Entity a [Translation Reserve Account](/api-reference/chart-of-accounts#the-translation-reserve-account). |
+| `TRANSLATION_RATE_NOT_FOUND_ERROR` | `{ entityId, rateSource, presentationCurrency, functionalCurrency, date }` | The group's Rate Source has no rate for the pair on or before `date`, the first day that Entity's books need one. Choose a group Rate Source that quotes the pair from that date, or read the group in another currency. |
+
+```json
+{
+  "statusCode": 409,
+  "code": "GROUP_TRANSLATION_BLOCKED_ERROR",
+  "params": {
+    "blockers": [
+      { "code": "TRANSLATION_RESERVE_ACCOUNT_MISSING_ERROR", "params": { "entityId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } },
+      {
+        "code": "TRANSLATION_RATE_NOT_FOUND_ERROR",
+        "params": {
+          "entityId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "rateSource": "banco_central_de_chile",
+          "presentationCurrency": "CLP",
+          "functionalCurrency": "BRL",
+          "date": "2022-01-03"
+        }
+      }
+    ]
+  }
+}
+```
+
+In the app, the page reads *No podemos presentar el grupo en esta moneda hasta resolver lo siguiente:* and lists one line per cause, each opening with the Entity's name.
+
+### Intragroup balances are eliminated as translated
+
+When a linked line sits on an asset or liability account of a translated Entity, its elimination also reverses the line's share of each of that Entity's Translation Entries, and of their reversals, on that account. Each share is dated the later of the Translation Entry and the Link's elimination, on the line's Group Account. So:
+
+- An intragroup receivable or payable is eliminated in full, at the rate it's carried at.
+- Its restatement stays once, in the Entity's Translation Reserve Account.
+- The exchange difference of a [revalued](#revaluation-in-consolidated-reports) item stays in the result.
+
+In the [Consolidated Ledger](#consolidated-ledger), each share is an `elimination` line. Its `entryId` is the Translation Entry it reverses, or the linked line's own entry when no account of the Entity is restated that day. Its `lineId` is the id that Translation Entry's line on the account carries. When rounding leaves the account no line that day, the Translation Entry doesn't list that `lineId`. To open the Translation Entry as the group read it, pass `isConsolidatedView=true` to [`GET /api/entities/:entityId/ledger/entries/:entryId`](/api-reference/ledger-entries#get-/api/entities/entityid/ledger/entries/entryid).
 
 ## Consolidated Trial Balance
 
 The **Consolidated Trial Balance** is the balance of every Group Account of a Scope at a date. It has one row per Group Account, with one column per Entity of the Scope, then Eliminaciones, then Consolidado:
 
-- **An Entity's cell** is the balance at `date` of the Entity's Ledger Accounts mapped to that Group Account, in the presentation currency: what those accounts carry into the Fiscal Year plus their lines of the year up to `date`, Revaluation Entries included, each [converted once](#scope-currency-and-rates). It equals the closing balance of the [Consolidated Ledger](#consolidated-ledger) behind it.
+- **An Entity's cell** is the balance at `date` of the Entity's Ledger Accounts mapped to that Group Account, in the presentation currency: what those accounts carry into the Fiscal Year plus their lines of the year up to `date`, Revaluation Entries and Translation Entries included, each [translated once](#translation-in-consolidated-reports). It equals the closing balance of the [Consolidated Ledger](#consolidated-ledger) behind it.
 - **Eliminaciones** is the reversal of each linked line that the date eliminates.
 - **Consolidado** is the Entities' cells plus Eliminaciones.
 
@@ -152,7 +209,7 @@ An Entity's column reads its books with their [Revaluation Entries](/api-referen
 - **The exchange difference stays in the result.** The [Exchange Difference Lines](/api-reference/bank-movements#the-exchange-difference-line) of those entries aren't eliminated, so the gain or loss each Entity booked on the item stays in Consolidado.
 - **A Link in transit leaves the item's Revaluation lines in its Entity's column**, with the item itself.
 
-For example, a CLP Entity is owed USD 1,000.00 by a USD Entity of the same group. It booked the receivable at 900, so CLP 900.000, and the closing rate on 31 March is 940. Read on 31 March in CLP at 1 USD = 940 CLP, the receivable's column reads CLP 940.000 with its Revaluation Entry. Eliminaciones reverses the stored line and the Revaluation line, so the receivable is eliminated in full at 940.000 and no difference is left. The gain of CLP 40.000 stays in the result.
+For example, a CLP Entity is owed USD 1,000.00 by a USD Entity of the same group. It booked the receivable at 900, so CLP 900.000, and the closing rate on 31 March is 940. Read on 31 March in CLP, the receivable's column reads CLP 940.000 with its Revaluation Entry, and the USD Entity's payable reads CLP 940.000 at the closing rate, through its Translation Entry. Eliminaciones reverses the receivable's stored line and Revaluation line, and the payable's stored line and its [share of the Translation Entry](#intragroup-balances-are-eliminated-as-translated). So both sides are eliminated in full at 940.000, and no difference is left. The gain of CLP 40.000 stays in the result.
 
 A [Monetary Account](/api-reference/chart-of-accounts#monetary-accounts) revalued as one balance (`tracking: "balance"`) has one Revaluation Entry per currency for the whole account, so no Link can take its revaluation with it. When such an account holds a linked foreign line, the elimination reverses the linked line alone. The account's revaluation stays in the Entity's column, and the Link's difference is `unrevalued` ([sin revaluar](#differences)). The Entity's revaluation notices name the account with `REVALUATION_LINKED_LINE_ON_BALANCE_ACCOUNT`. To have a linked receivable or payable eliminated as revalued, keep it on an `open_item` account.
 
@@ -160,21 +217,22 @@ The consolidated pages show each Entity's [revaluation notices](/api-reference/l
 
 ### Read it as a balance sheet
 
-The Trial Balance is also the group's balance sheet. The app shows it as **Balance general**, which reads like an Entity's [balance sheet](/api-reference/reports#balance-sheet). It takes the same Scope, date, presentation currency, and rates as Consolidado and reads only the Consolidado column, so it ties to Consolidado to the cent. To build the same view from the response:
+The Trial Balance is also the group's balance sheet. The app shows it as **Balance general**, which reads like an Entity's [balance sheet](/api-reference/reports#balance-sheet). It takes the same Scope, date, and presentation currency as Consolidado and reads only the Consolidado column, so it ties to Consolidado to the cent. To build the same view from the response:
 
 1. **Activos, Pasivos, and Patrimonio.** Take each row of `groupAccountBalances` whose `groupAccount.type` is `asset`, `liability`, or `equity`, and read its `consolidatedAmount` on its normal side: keep the sign of an asset, and flip the sign of a liability or an equity account. Use the own amounts, so nothing counts twice. The app nests each Group Account under its [parent](#group-account-totals) and shows the parent's `rolledUp` total.
 2. **Close the equity.** Add these rows to Patrimonio, each with its sign flipped:
    - The result of the year: the sum of the `consolidatedAmount` of every row of a result type (`income`, `cost_of_goods_sold`, `operating_expense`, `other_income`, or `other_expense`).
    - `unclosedPriorResult`, the result of the closed Fiscal Years that no retained earnings account carries.
-   - `conversionRounding`.
    - Each `unrevalued` and `translation` [difference](#differences), as its own row: **Diferencia sin revaluar** and **Diferencia de conversión**.
+
+   A translated Entity's translation difference needs no row of its own: it sits in its Translation Reserve Account, an equity account, so step 1 already counts it.
 3. **Leave a Link in transit as it is.** Nothing eliminates it yet, so its line stays in its Entity's account and adds no row.
 
 Every column of the Trial Balance sums to zero, so the total of Activos always equals the total of Pasivos and Patrimonio.
 
 <AppLink
   url="https://app.sintropix.com/organizations/{organizationId}/consolidated-balance-sheet?date={date}"
-  note="The page is Balance general, under Reportes in the Grupo sidebar, after Consolidado. Its trail is Reportes › Balance general. It opens in the functional currency of the Entity you came from, and the Scope, presentation currency, and rates on screen carry over when you switch to Consolidado or Estado de resultados. Click an account row to open its Consolidated Ledger. Click a difference row to open its Links. Pick an Entity in the company menu to open that Entity's own Balance general."
+  note="The page is Balance general, under Reportes in the Grupo sidebar, after Consolidado. Its trail is Reportes › Balance general. It opens in the functional currency of the Entity you came from, and the Scope and presentation currency on screen carry over when you switch to Consolidado or Estado de resultados. Click an account row to open its Consolidated Ledger. Click a difference row to open its Links. Pick an Entity in the company menu to open that Entity's own Balance general."
 />
 
 ### GET /api/organizations/:organizationId/consolidated-trial-balance
@@ -182,7 +240,7 @@ Every column of the Trial Balance sums to zero, so the total of Activos always e
 Read the Consolidated Trial Balance of a Scope at a date.
 
 - **Path param:** `organizationId` (UUID)
-- **Query params:** the [Scope, currency, and rates](#scope-currency-and-rates), plus:
+- **Query params:** the [Scope and currency](#scope-and-currency), plus:
 
 | Param | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -196,18 +254,17 @@ Read the Consolidated Trial Balance of a Scope at a date.
 | `date` | ISO date | As requested |
 | `fiscalYearStart` | ISO date | First day of the Fiscal Year that contains `date` |
 | `presentationCurrency` | string | Currency every amount is in |
-| `entities` | array | The Scope's [Entities](#scope-currency-and-rates) |
+| `entities` | array | The Scope's [Entities](#scope-and-currency) |
 | `groupAccountBalances` | array | One row per Group Account with an amount, or with one below it, with the [amount fields](#amounts), [`rolledUp`](#group-account-totals), and `groupAccount` |
 | `unclosedPriorResult` | object | The result of the closed Fiscal Years that no retained earnings account carries (**Resultados anteriores por cerrar**), with the [amount fields](#amounts) |
-| `conversionRounding` | object | What rounding each converted line to the minor unit of the presentation currency leaves in each Entity's column, with the [amount fields](#amounts) |
 | `differences` | array | The [differences](#differences) at `date`. Empty when there are none. |
 
 ### Trial Balance example
 
-Holding SpA keeps its books in CLP and Inc in USD. On March 2, SpA lends Inc USD 1,000.00 and books the receivable, on a Ledger Account that isn't monetary, at that day's rate: 1.100.000 CLP, with a transaction amount of USD 1,000.00. On March 3, Inc books the payable of USD 1,000.00. A Link joins the receivable and the payable. Read the balance on April 30 in CLP at 1 USD = 1.000 CLP:
+Holding SpA keeps its books in CLP and Inc in USD. On March 2, SpA lends Inc USD 1,000.00 and books the receivable, on a Ledger Account that isn't monetary, at that day's rate: 1.100.000 CLP, with a transaction amount of USD 1,000.00. On March 3, Inc books the payable of USD 1,000.00. A Link joins the receivable and the payable. The group's Rate Source quotes 1 USD = 1.000 CLP on March 3 and at every closing through April 30, and Inc has a Translation Reserve Account. Read the balance on April 30 in CLP:
 
 ```bash
-curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/consolidated-trial-balance?entityIds=$SPA_ID&entityIds=$INC_ID&date=2026-04-30&presentationCurrency=CLP&presentationRates=USD:0.001" \
+curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/consolidated-trial-balance?entityIds=$SPA_ID&entityIds=$INC_ID&date=2026-04-30&presentationCurrency=CLP" \
   -H "x-api-key: $SINTROPIX_API_KEY"
 ```
 
@@ -217,8 +274,8 @@ curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/consolidated-
   "fiscalYearStart": "2026-01-01",
   "presentationCurrency": "CLP",
   "entities": [
-    { "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "name": "Holding SpA", "currency": "CLP", "presentationRate": null },
-    { "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "name": "Inc", "currency": "USD", "presentationRate": "0.001" }
+    { "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "name": "Holding SpA", "currency": "CLP" },
+    { "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "name": "Inc", "currency": "USD" }
   ],
   "groupAccountBalances": [
     {
@@ -298,14 +355,6 @@ curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/consolidated-
     "eliminationsAmount": 0,
     "consolidatedAmount": 0
   },
-  "conversionRounding": {
-    "entityAmounts": [
-      { "entityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "amount": 0 },
-      { "entityId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "amount": 0 }
-    ],
-    "eliminationsAmount": 0,
-    "consolidatedAmount": 0
-  },
   "differences": [
     {
       "kind": "unrevalued",
@@ -325,13 +374,13 @@ curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/consolidated-
 }
 ```
 
-The loan cancels in Eliminaciones: SpA's receivable of 1.100.000 CLP against Inc's payable of 1.000.000 CLP. The 100.000 CLP they don't cancel is a **sin revaluar** difference, because SpA booked the receivable at 1.100 CLP per USD, doesn't revalue it, and the report reads it at 1.000. With it, Eliminaciones and Consolidado each sum to zero.
+The loan cancels in Eliminaciones: SpA's receivable of 1.100.000 CLP against Inc's payable of 1.000.000 CLP. The 100.000 CLP they don't cancel is a **sin revaluar** difference, because SpA booked the receivable at 1.100 CLP per USD, doesn't revalue it, while Inc's payable translates at 1.000. The rate doesn't move after March 3, so Inc's Translation Reserve Account holds nothing and adds no row. With it, Eliminaciones and Consolidado each sum to zero.
 
 ## Consolidated Ledger
 
 The **Consolidated Ledger** is the line-level read behind one row of the Trial Balance or the Income Statement. For one Group Account and a period, it walks in date order the lines of every Entity's Ledger Accounts mapped to that Group Account, and the elimination lines that land on it, with one running balance in the presentation currency.
 
-An **elimination line** reverses one linked line on the opposite side. It names the line it reverses and that line's Entry, Entity, account, and Link, and it's dated the later of its Link's two lines. An elimination line can also reverse a Revaluation line of the open item a Link names, as described in [Revaluation in consolidated reports](#revaluation-in-consolidated-reports). It's dated the later of the Revaluation line and the Link, and it names the Revaluation line and its [Computed Entry](/api-reference/ledger-entries#computed-entries).
+An **elimination line** reverses one linked line on the opposite side. It names the line it reverses and that line's Entry, Entity, account, and Link, and it's dated the later of its Link's two lines. An elimination line can also reverse a Revaluation line of the open item a Link names, as described in [Revaluation in consolidated reports](#revaluation-in-consolidated-reports). It's dated the later of the Revaluation line and the Link, and it names the Revaluation line and its [Computed Entry](/api-reference/ledger-entries#computed-entries). On a translated Entity's asset or liability account, an elimination line can also reverse the linked line's [share of a Translation Entry](#intragroup-balances-are-eliminated-as-translated).
 
 Narrow the walk with `entityId` to one Entity's lines, or with `kind=elimination` to the elimination lines alone. The opening, running, and closing balances then count only the lines it keeps, so the page closes on that cell of the Trial Balance.
 
@@ -345,7 +394,7 @@ Narrow the walk with `entityId` to one Entity's lines, or with `kind=elimination
 Read a page of the Consolidated Ledger of one Group Account over a period.
 
 - **Path param:** `organizationId` (UUID)
-- **Query params:** the [Scope, currency, and rates](#scope-currency-and-rates), plus:
+- **Query params:** the [Scope and currency](#scope-and-currency), plus:
 
 | Param | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -354,10 +403,10 @@ Read a page of the Consolidated Ledger of one Group Account over a period.
 | `to` | ISO date | Yes | — | Last day of the period. Must be on or after `from`, in the same [Fiscal Year](/api-reference/reports#the-fiscal-year-in-reports). |
 | `entityId` | UUID | No | — | Keep only the lines of this Entity of the Scope. An Entity outside `entityIds` returns `400`. |
 | `kind` | enum | No | — | `elimination` keeps only the elimination lines, and `entity` only the Entities' lines. Send `entityId` or `kind`, not both. |
-| `cursor` | string | No | — | `nextCursor` of the previous page. A cursor outside the walk returns `404` with `CONSOLIDATED_LEDGER_CURSOR_NOT_FOUND_ERROR`. |
+| `cursor` | string | No | — | `nextCursor` of the previous page. Pass it as you got it: an Entity line's cursor is `entity~{lineId}`, and an elimination line's is `elimination~{lineId}~{intercompanyLinkId}`, because the shares of several Links on one account can carry the same `lineId`. A cursor outside the walk returns `404` with `CONSOLIDATED_LEDGER_CURSOR_NOT_FOUND_ERROR`. |
 | `limit` | integer | No | 50 | Page size, 1 to 100 |
 
-Besides the [Scope refusals](#scope-currency-and-rates), a period that crosses a Fiscal Year start returns `400` with `LEDGER_WINDOW_CROSSES_FISCAL_YEAR_ERROR`.
+Besides the [Scope refusals](#scope-and-currency), a period that crosses a Fiscal Year start returns `400` with `LEDGER_WINDOW_CROSSES_FISCAL_YEAR_ERROR`.
 
 - **Success response:** a page of lines
 - **Status:** 200
@@ -366,7 +415,7 @@ Besides the [Scope refusals](#scope-currency-and-rates), a period that crosses a
 | --- | --- | --- |
 | `lines` | array | Lines on this page, in date order, each with the fields below |
 | `nextCursor` | string or null | Pass as `cursor` to fetch the next page; `null` on the last page |
-| `openingBalance` | integer | Balance at `from` of the lines the walk keeps: the sum of what they carry into the Fiscal Year and of their lines dated before `from`, each converted once. So the walk closes on the same balance whatever `from` you pick inside the Fiscal Year. |
+| `openingBalance` | integer | Balance at `from` of the lines the walk keeps: the sum of what they carry into the Fiscal Year and of their lines dated before `from`, each translated once. So the walk closes on the same balance whatever `from` you pick inside the Fiscal Year. |
 | `closingBalance` | integer | `openingBalance` plus the whole period, not only this page |
 | `lineCount` | integer | Number of lines in the whole period |
 
@@ -377,11 +426,11 @@ Each item in `lines`:
 | Field | Type | Description |
 | --- | --- | --- |
 | `kind` | enum | `entity` for a line of an Entity's books, `elimination` for the reversal of a linked line |
-| `lineId` | UUID | The line, or for an elimination line, the line it reverses |
+| `lineId` | UUID | The line, or for an elimination line, the line it reverses. For a [Translation Entry share](#intragroup-balances-are-eliminated-as-translated), the id of that Translation Entry's line on the account. |
 | `entityId` | UUID | Entity of the line |
 | `entityName` | string | Name of that Entity |
-| `entryId` | UUID | Ledger Entry of the line |
-| `entryDate` | ISO date | Date of the Entry. For an elimination line, the later of its Link's two lines, or of the Revaluation line it reverses and the Link |
+| `entryId` | UUID | Ledger Entry of the line. For a Translation Entry share, the Translation Entry. |
+| `entryDate` | ISO date | Date of the Entry. For an elimination line, the later of its Link's two lines, or of the Revaluation line or Translation Entry it reverses and the Link |
 | `entryMemo` | string or null | Memo of the Entry |
 | `accountId` | UUID | The Entity's Ledger Account |
 | `accountCode` | string | Code of that account |
@@ -398,7 +447,7 @@ Each item in `lines`:
 The receivable of the [Trial Balance example](#trial-balance-example), from March 1 to April 30:
 
 ```bash
-curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/consolidated-ledger?entityIds=$SPA_ID&entityIds=$INC_ID&presentationCurrency=CLP&presentationRates=USD:0.001&groupAccountId=$GROUP_ACCOUNT_ID&from=2026-03-01&to=2026-04-30" \
+curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/consolidated-ledger?entityIds=$SPA_ID&entityIds=$INC_ID&presentationCurrency=CLP&groupAccountId=$GROUP_ACCOUNT_ID&from=2026-03-01&to=2026-04-30" \
   -H "x-api-key: $SINTROPIX_API_KEY"
 ```
 
@@ -455,23 +504,23 @@ The elimination line is dated March 3, the day Inc booked its side of the Link.
 
 The **Consolidated Income Statement** is the result of a Scope over a period inside one [Fiscal Year](/api-reference/reports#the-fiscal-year-in-reports). It has one row per Group Account of a result type (`income`, `cost_of_goods_sold`, `operating_expense`, `other_income`, or `other_expense`), and these columns:
 
-- **One column per Entity of the Scope.** What the Entity's Ledger Accounts mapped to that Group Account move in the period: the sum of their lines, each [converted once](#scope-currency-and-rates). This includes the exchange differences of the Entity's [Revaluation Entries](/api-reference/ledger-entries#revaluation-entries), which no elimination reverses.
+- **One column per Entity of the Scope.** What the Entity's Ledger Accounts mapped to that Group Account move in the period: the sum of their lines, each [translated once](#translation-in-consolidated-reports). This includes the exchange differences of the Entity's [Revaluation Entries](/api-reference/ledger-entries#revaluation-entries), which no elimination reverses.
 - **Eliminaciones.** The reversal of each linked line that the period eliminates.
 - **Consolidado.** The Entities' columns plus Eliminaciones.
 
-The `result` adds up the own amounts of every row and the conversion difference, column by column. Each row and each difference also splits its amount by [month](#months).
+The `result` adds up the own amounts of every row, column by column. `otherComprehensiveIncome` holds what translation leaves: each Entity's Translation Reserve movement in its column, and the [conversion difference](#conversion-difference) in Eliminaciones. Each row, each difference, and the other comprehensive income also split their amount by [month](#months).
 
-In the app, the group's statement reads like an Entity's income statement: the same sections, result lines, and signs, with each Group Account nested under its [parent](#group-account-totals), a parent's row showing its total, with **Diferencia de conversión** just above **Resultado neto** and counting in it. A Link in transit is a memo below **Resultado neto**. **Agrupar por** sets the columns:
+In the app, the group's statement reads like an Entity's income statement: the same sections, result lines, and signs, with each Group Account nested under its [parent](#group-account-totals), a parent's row showing its total. A conversion difference and a Link in transit are memos below **Resultado neto**, and no result counts them. When the statement has other comprehensive income, **Otro resultado integral**, **Diferencias de conversión (se reclasificarán a resultados)**, and **Resultado integral total** follow, as in an Entity's [income statement in a presentation currency](/api-reference/reports#reports-in-a-presentation-currency). **Agrupar por** sets the columns:
 
 - **Mes** (the default), **Trimestre**, or **Año**: the consolidated amount of each month, quarter, or year, and the total.
 - **Sin agrupación**: the consolidated amount in one column.
 - **Entidad**: one column per Entity, then Eliminaciones, then the total.
 
-**Exportar a Excel** downloads the statement with the columns on screen, the Scope's Entities, and the rates used. A Link in transit goes in its own **Fuera del resultado** column, which no total adds up.
+**Exportar a Excel** downloads the statement with the columns on screen and the Scope's Entities. A conversion difference and a Link in transit go in their own **Fuera del resultado** column, which no total adds up.
 
 <AppLink
   url="https://app.sintropix.com/organizations/{organizationId}/consolidated-income-statement?groupBy=entity"
-  note="The page is Estado de resultados, under Reportes in the Grupo sidebar, with Consolidado, Balance general, KPIs, Flujo de caja, Por cobrar, Por pagar, Ingresos, and Gestión de clientes. Its trail is Reportes › Estado de resultados: click Estado de resultados in the trail to switch to another report of the group. It opens in the functional currency of the Entity you came from. When you switch between Estado de resultados, Consolidado, and Balance general, the Scope, presentation currency, and rates on screen carry over. Click a row or the total to open its Consolidated Ledger over the whole period. Click a month, quarter, or year cell to open it narrowed to that period, or an Entity or Eliminaciones cell to open it narrowed to that column. Click the conversion or in-transit row to open its Links."
+  note="The page is Estado de resultados, under Reportes in the Grupo sidebar, with Consolidado, Balance general, KPIs, Flujo de caja, Por cobrar, Por pagar, Ingresos, and Gestión de clientes. Its trail is Reportes › Estado de resultados: click Estado de resultados in the trail to switch to another report of the group. It opens in the functional currency of the Entity you came from. When you switch between Estado de resultados, Consolidado, and Balance general, the Scope and presentation currency on screen carry over. Click a row or the total to open its Consolidated Ledger over the whole period. Click a month, quarter, or year cell to open it narrowed to that period, or an Entity or Eliminaciones cell to open it narrowed to that column. Click the conversion or in-transit row to open its Links."
 />
 
 ### When a Link is eliminated in the period
@@ -482,7 +531,7 @@ For example, SpA bills Inc a fee on March 28, and Inc books the expense on April
 
 ### Conversion difference
 
-When both lines of an eliminated Link land on result Group Accounts, what their presentation amounts don't cancel is a **conversion difference**, the `translation` [difference](#differences). It sits in Eliminaciones and Consolidado and counts in the result, so eliminating a Link between two result lines never changes the consolidated result.
+When both lines of an eliminated Link land on result Group Accounts, what their presentation amounts don't cancel is a **conversion difference**, the `translation` [difference](#differences). It comes from translating the two sides at the rates of their own days. It's other comprehensive income: it sits in the Eliminaciones and Consolidado of `otherComprehensiveIncome`, not in the result. An exchange difference that an Entity books on an intragroup item, through a Revaluation Entry, stays in the result.
 
 When only one line of an eliminated Link lands on a result Group Account, its reversal changes the result, and the statement shows no conversion difference for it.
 
@@ -500,9 +549,9 @@ Each row of `groupAccountBalances` carries `months`: its amount split by the mon
 
 Each row also carries `rolledUpMonths`, the months of its [`rolledUp`](#group-account-totals) total, in the same shape. A month is listed there when the Group Account or one below it has an amount in it.
 
-Each item of `differences` carries `months` too, each `{ month, amount }`. A `translation` amount falls in the month of its Link's elimination. An `inTransit` amount falls in the month of the line booked alone.
+`otherComprehensiveIncome` carries `months` too, each with the [amount fields](#amounts) and `month`. Each item of `differences` carries `months`, each `{ month, amount }`. A `translation` amount falls in the month of its Link's elimination. An `inTransit` amount falls in the month of the line booked alone.
 
-Only months with an amount are listed, in month order. A month is the sum of its lines, each converted once, so the months of a row or a difference add up exactly to its amount for the period, column by column.
+Only months with an amount are listed, in month order. A month is the sum of its lines, each translated once, so the months of a row or a difference add up exactly to its amount for the period, column by column.
 
 A row stays in the statement when any of its months has an amount, even when its months cancel over the period. For example, an expense booked in March and reversed in April shows both months, and the row's amount for the period is `0`.
 
@@ -511,14 +560,14 @@ A row stays in the statement when any of its months has an amount, even when its
 Read the Consolidated Income Statement of a Scope over a period.
 
 - **Path param:** `organizationId` (UUID)
-- **Query params:** the [Scope, currency, and rates](#scope-currency-and-rates), plus:
+- **Query params:** the [Scope and currency](#scope-and-currency), plus:
 
 | Param | Type | Required | Description |
 | --- | --- | --- | --- |
 | `from` | ISO date | Yes | First day of the period |
 | `to` | ISO date | Yes | Last day of the period. Must be on or after `from`, in the same Fiscal Year. |
 
-Besides the [Scope refusals](#scope-currency-and-rates), a period that crosses a Fiscal Year start returns `400` with `LEDGER_WINDOW_CROSSES_FISCAL_YEAR_ERROR`. `params.fiscalYearStart` is the start of the Fiscal Year that holds `from`.
+Besides the [Scope refusals](#scope-and-currency), a period that crosses a Fiscal Year start returns `400` with `LEDGER_WINDOW_CROSSES_FISCAL_YEAR_ERROR`. `params.fiscalYearStart` is the start of the Fiscal Year that holds `from`.
 
 - **Success response:** the Consolidated Income Statement
 - **Status:** 200
@@ -528,19 +577,20 @@ Besides the [Scope refusals](#scope-currency-and-rates), a period that crosses a
 | `from` | ISO date | As requested |
 | `to` | ISO date | As requested |
 | `presentationCurrency` | string | Currency every amount is in |
-| `entities` | array | The Scope's [Entities](#scope-currency-and-rates) |
+| `entities` | array | The Scope's [Entities](#scope-and-currency) |
 | `groupAccountBalances` | array | One row per result Group Account with an amount in any column of any month, or with one below it, with the [amount fields](#amounts), `groupAccount`, [`months`](#months), [`rolledUp`](#group-account-totals), and `rolledUpMonths` |
 | `differences` | array | The `translation` and `inTransit` [differences](#differences), `translation` first, each with [`months`](#months). Empty when there are none. |
-| `result` | object | The result for the period (**Resultado neto** in the app): the own amounts of every row plus the conversion difference, column by column, with the [amount fields](#amounts) |
+| `result` | object | The result for the period (**Resultado neto** in the app): the own amounts of every row, column by column, with the [amount fields](#amounts) |
+| `otherComprehensiveIncome` | object | The translation differences of the period (**Otro resultado integral** in the app), with the [amount fields](#amounts) and [`months`](#months): each Entity's Translation Reserve movement in its column, and the `translation` difference in `eliminationsAmount`. All `0` when nothing is translated. |
 
-The statement is debit-positive like the other reads, so an income reads negative, an expense reads positive, and a profit reads negative in `result`. To show the statement the usual way, flip the sign of the income rows and of the result. The `translation` amount is part of `eliminationsAmount`, `consolidatedAmount`, and `result`.
+The statement is debit-positive like the other reads, so an income reads negative, an expense reads positive, and a profit reads negative in `result`. A translation gain reads negative in `otherComprehensiveIncome` too. To show the statement the usual way, flip the sign of the income rows, of the result, and of the other comprehensive income. The `translation` amount is part of the `eliminationsAmount` and `consolidatedAmount` of `otherComprehensiveIncome`, not of `result`. **Resultado integral total** is `result` plus `otherComprehensiveIncome`.
 
 ### Income Statement example
 
-Inc keeps its books in USD and SpA in CLP. In April, SpA bills Inc a fee of 1.100.000 CLP and sells 55.000 CLP to a customer outside the group. Inc books the fee as an expense of USD 1,000.00. Read the statement in CLP at 1 USD = 1.000 CLP:
+Inc keeps its books in USD and SpA in CLP. In April, SpA bills Inc a fee of 1.100.000 CLP and sells 55.000 CLP to a customer outside the group. Inc books the fee as an expense of USD 1,000.00, on a day the group's Rate Source quotes 1 USD = 1.000 CLP, and the rate doesn't move in April. Read the statement in CLP:
 
 ```bash
-curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/consolidated-income-statement?entityIds=$INC_ID&entityIds=$SPA_ID&from=2026-04-01&to=2026-04-30&presentationCurrency=CLP&presentationRates=USD:0.001" \
+curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/consolidated-income-statement?entityIds=$INC_ID&entityIds=$SPA_ID&from=2026-04-01&to=2026-04-30&presentationCurrency=CLP" \
   -H "x-api-key: $SINTROPIX_API_KEY"
 ```
 
@@ -550,8 +600,8 @@ curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/consolidated-
   "to": "2026-04-30",
   "presentationCurrency": "CLP",
   "entities": [
-    { "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "name": "Inc", "currency": "USD", "presentationRate": "0.001" },
-    { "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "name": "SpA", "currency": "CLP", "presentationRate": null }
+    { "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "name": "Inc", "currency": "USD" },
+    { "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "name": "SpA", "currency": "CLP" }
   ],
   "groupAccountBalances": [
     {
@@ -655,10 +705,29 @@ curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/consolidated-
       { "entityId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "amount": 1000000 },
       { "entityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "amount": -1155000 }
     ],
-    "eliminationsAmount": 0,
-    "consolidatedAmount": -155000
+    "eliminationsAmount": 100000,
+    "consolidatedAmount": -55000
+  },
+  "otherComprehensiveIncome": {
+    "entityAmounts": [
+      { "entityId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "amount": 0 },
+      { "entityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "amount": 0 }
+    ],
+    "eliminationsAmount": -100000,
+    "consolidatedAmount": -100000,
+    "months": [
+      {
+        "month": "2026-04-01",
+        "entityAmounts": [
+          { "entityId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "amount": 0 },
+          { "entityId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "amount": 0 }
+        ],
+        "eliminationsAmount": -100000,
+        "consolidatedAmount": -100000
+      }
+    ]
   }
 }
 ```
 
-The fee cancels in Eliminaciones: 1.100.000 CLP of SpA's revenue against 1.000.000 CLP of Inc's expense. The 100.000 CLP they don't cancel is the conversion difference, a gain, so Eliminaciones nets to `0`. The group's profit is 155.000 CLP: the 55.000 CLP sold outside the group plus the conversion difference.
+The fee cancels in Eliminaciones: 1.100.000 CLP of SpA's revenue against 1.000.000 CLP of Inc's expense. The 100.000 CLP they don't cancel is the conversion difference, a gain. It's other comprehensive income, so the group's result is a profit of 55.000 CLP, what SpA sold outside the group, and its total comprehensive income is 155.000 CLP. The rate doesn't move in April, so neither Entity's Translation Reserve Account moves.

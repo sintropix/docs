@@ -93,7 +93,9 @@ curl "https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/entries?ids=$ENTR
 Get the full detail of a single Ledger Entry, including lines, related invoices, related bank movements, and allocations.
 
 - **Path params:** `entityId` (UUID), `entryId` (UUID)
-- **Query params:** `basisId` (UUID, optional). Required to open a [Translation Entry](#translation-entries) on an Entity with Bases: pass the `basisId` of the read that returned it. A stored entry needs none.
+- **Query params:**
+  - `basisId` (UUID, optional). Required to open a [Translation Entry](#translation-entries) on an Entity with Bases: pass the `basisId` of the read that returned it. A stored entry needs none.
+  - `isConsolidatedView` (boolean, optional). Pass `true` to open a Translation Entry that a [consolidated report](/api-reference/consolidation#intragroup-balances-are-eliminated-as-translated) returned. See [Translation Entries](#translation-entries).
 - **Success response:** the Ledger Entry fields (see the list endpoint above) plus:
 - **Status:** 200
 
@@ -866,12 +868,13 @@ A Translation Entry appears as lines in a translated [general ledger](/api-refer
 - Its lines carry their amount in `presentationAmount` and a `functionalAmount` of `0`, as in the general ledger.
 - Its reserve line also takes the rounding cents of every translated line, so its lines alone don't balance. `conversionRounding` names that share, `{ side, presentationAmount }`, so the lines plus the rounding balance. The rounding is part of the reserve line, not a line of its own, and no translated figure changes.
 - An id that no translated read produces answers `404`.
+- To open a Translation Entry that a [consolidated report](/api-reference/consolidation#translation-in-consolidated-reports) returned, also pass `isConsolidatedView=true`. The entry is then rebuilt through the group's Rate Source, so it shows the amounts of the group row you came from. When the group has no Rate Source, the request answers `409` with `GROUP_RATE_SOURCE_MISSING_ERROR`. Without the parameter, the entry is read through the Entity's own Rate Source.
 
 ```json
 "conversionRounding": { "side": "debit", "presentationAmount": 1 }
 ```
 
-In the app, click a Translation Entry's row in a translated **Libro mayor** to open its page. It shows the **Calculado** chip, the lines in the presentation currency, and a **Redondeo de conversión** row, so the debit and credit totals are equal.
+In the app, click a Translation Entry's row in a translated **Libro mayor**, or in a group's Consolidated Ledger, to open its page. It shows the **Calculado** chip, the lines in the presentation currency, and a **Redondeo de conversión** row, so the debit and credit totals are equal.
 
 ## Scheduled Entries
 

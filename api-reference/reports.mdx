@@ -55,7 +55,7 @@ An Entity keeps its books in its functional currency. To read its financial stat
 
 Sintropix then translates the Entity's books as IAS 21 describes, from the official rates of the Entity's [Rate Source](/api-reference/fx-rates#rate-sources). You don't send a rate. Translation is computed on every read: it posts nothing and never changes the books.
 
-The other reports, such as the journal, the partner ledger, revenue realization, and cash burn, stay in the functional currency. So do `GET /ledger/entries`, `GET /ledger/lines`, the [Google Sheets export](/api-reference/integrations#libro-mayor) of the **Libro mayor**, and the [cash flow statement of the Organization](#cash-flow-statement-of-the-organization). The [consolidated reports](/api-reference/consolidation#scope-currency-and-rates) still take the rates you type in `presentationRates`.
+The other reports, such as the journal, the partner ledger, revenue realization, and cash burn, stay in the functional currency. So do `GET /ledger/entries`, `GET /ledger/lines`, the [Google Sheets export](/api-reference/integrations#libro-mayor) of the **Libro mayor**, and the [cash flow statement of the Organization](#cash-flow-statement-of-the-organization). The [consolidated reports](/api-reference/consolidation#translation-in-consolidated-reports) translate each Entity the same way, through the group's Rate Source.
 
 ### Before you translate
 
@@ -128,7 +128,7 @@ Nothing is translated in part. A report that can't be translated in full answers
 | `400` | `INCOME_STATEMENT_BUDGET_NOT_TRANSLATED_ERROR` | The income statement was asked with both `budgetId` and `presentationCurrency`. A comparison with a Budget is only available in the functional currency. `params: { budgetId }` |
 | `409` | `TRANSLATION_RESERVE_ACCOUNT_MISSING_ERROR` | The Entity has no Translation Reserve Account. `params: { entityId }` |
 | `409` | `TRANSLATION_RATE_SOURCE_NOT_FOUND_ERROR` | The Entity's country has no Rate Source. `params: { entityId, country, presentationCurrency, functionalCurrency }` |
-| `409` | `TRANSLATION_RATE_NOT_FOUND_ERROR` | The Rate Source has no rate for the pair on or before `params.date`, the first day the report needs one. `params: { rateSource, presentationCurrency, functionalCurrency, date }` |
+| `409` | `TRANSLATION_RATE_NOT_FOUND_ERROR` | The Rate Source has no rate for the pair on or before `params.date`, the first day the report needs one. `params: { entityId, rateSource, presentationCurrency, functionalCurrency, date }` |
 
 ```bash
 curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/reports/balance-sheet?cutoffDate=2026-07-31&presentationCurrency=USD" \
