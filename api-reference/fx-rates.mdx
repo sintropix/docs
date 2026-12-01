@@ -90,6 +90,8 @@ The Unidad de Fomento is the Chilean unit of account indexed to inflation. Sintr
 
 Its rate is the pesos per UF that the Banco Central de Chile publishes, stored as the pair `CLF/CLP` with the series `unidad_de_fomento`. Only the Banco Central de Chile Rate Source includes it, so only an Entity in Chile can value an amount in UF. A UF line states its units, and Sintropix values it at the rate of its date, like any foreign line. For an Entity under any other Rate Source, a lookup for `CLF` returns `404` with `FX_RATE_NOT_FOUND_ERROR`.
 
+The API always uses the code `CLF`. The app shows it as **UF** wherever it names a currency: amounts, currency pickers, and rate labels. For example, the **Tipos de cambio** page lists the pair as **UF/CLP**.
+
 The Banco Central de Chile publishes the UF ahead of time: on the 9th of each month, it publishes the value of every day from the 10th of that month to the 9th of the next. Each value is stored under the day it's valid for, so the stored UF rates include days still to come. A lookup still reads the newest value on or before the date it values. Sintropix uses only the published values and never computes a UF from its inflation formula, so a day the Banco Central hasn't published yet answers the latest published value before it.
 
 ### Rate series
