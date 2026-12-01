@@ -38,8 +38,10 @@ Return every supported Currency (ISO 4217 codes plus display metadata). No query
 | Field | Type | Description |
 | --- | --- | --- |
 | `code` | string | ISO 4217 code, for example `CLP`. This is the value other endpoints accept as a currency. |
-| `decimalPlaces` | integer | Number of minor-unit decimal places amounts in this currency carry (`0` for CLP, `2` for USD). |
+| `decimalPlaces` | integer | Number of minor-unit decimal places amounts in this currency carry (`0` for CLP, `2` for USD, `4` for CLF). |
 | `name` | string | Display name of the currency. |
+
+The list includes `CLF`, the [Unidad de Fomento](/api-reference/fx-rates#unidad-de-fomento-uf), with 4 decimal places.
 
 ```bash
 curl "https://api.sintropix.com/api/currencies" \

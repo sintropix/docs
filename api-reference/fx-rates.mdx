@@ -84,6 +84,14 @@ The Superintendencia de Banca, Seguros y AFP (SBS) publishes a weighted average 
 
 A PEN Entity values USD and EUR in one leg. It values GBP in two legs through the euro, `EUR/GBP` from the European Central Bank and then the SBS `EUR/PEN`, and every other currency in two legs through the dollar. For example, a CLP amount uses `USD/CLP` from the Banco Central de Chile, then the SBS `USD/PEN`. These are the only pairs this Rate Source includes. ARS isn't included yet, and a link that would need three pairs, such as GBP in a Peruvian Entity that keeps its books in USD, isn't possible. A lookup for either returns `404` with `FX_RATE_NOT_FOUND_ERROR`. Type the rate yourself: on a manual Ledger Entry or an Invoice booking, as an `overrideFxRate` with its reason.
 
+### Unidad de Fomento (UF)
+
+The Unidad de Fomento is the Chilean unit of account indexed to inflation. Sintropix treats it as a currency with the ISO 4217 code `CLF` and 4 decimal places, so an amount in UF is an integer in ten-thousandths of a UF. For example, UF 120.5 is `1205000`.
+
+Its rate is the pesos per UF that the Banco Central de Chile publishes, stored as the pair `CLF/CLP` with the series `unidad_de_fomento`. Only the Banco Central de Chile Rate Source includes it, so only an Entity in Chile can value an amount in UF. A UF line states its units, and Sintropix values it at the rate of its date, like any foreign line. For an Entity under any other Rate Source, a lookup for `CLF` returns `404` with `FX_RATE_NOT_FOUND_ERROR`.
+
+The Banco Central de Chile publishes the UF ahead of time: on the 9th of each month, it publishes the value of every day from the 10th of that month to the 9th of the next. Each value is stored under the day it's valid for, so the stored UF rates include days still to come. A lookup still reads the newest value on or before the date it values. Sintropix uses only the published values and never computes a UF from its inflation formula, so a day the Banco Central hasn't published yet answers the latest published value before it.
+
 ### Rate series
 
 Each stored rate comes from one series, named in the rate's `series`. A series has one publisher, and it can serve more than one Rate Source:
@@ -93,6 +101,7 @@ Each stored rate comes from one series, named in the rate's `series`. A series h
 | Banco Central de Chile | `USD/CLP` | `dolar_observado` | `banco_central_de_chile`, `superintendencia_financiera_de_colombia`, `superintendencia_de_banca_seguros_y_afp`, `central_banks_against_usd` |
 | Banco Central de Chile | `EUR/CLP`, `GBP/CLP` | `tipo_cambio_observado` | `banco_central_de_chile` |
 | Banco Central de Chile | `MXN/CLP`, `COP/CLP`, `ARS/CLP`, `BRL/CLP`, `PEN/CLP` | `tipo_cambio_referencial` | `banco_central_de_chile` |
+| Banco Central de Chile | `CLF/CLP` | `unidad_de_fomento` | `banco_central_de_chile` |
 | Banco de México | `USD/MXN` | `tipo_cambio_solventar_obligaciones` | `banco_de_mexico` |
 | Banco de México | `EUR/USD`, `GBP/USD`, `CLP/USD`, `PEN/USD`, `COP/USD`, `BRL/USD`, `ARS/USD` | `equivalencia_monedas_dolar` | `banco_de_mexico` |
 | Banco de México | `USD/MXN` | `tipo_cambio_fix` | `superintendencia_financiera_de_colombia`, `superintendencia_de_banca_seguros_y_afp`, `central_banks_against_usd` |
@@ -109,7 +118,8 @@ Each stored rate comes from one series, named in the rate's `series`. A series h
 
 A rate's `rateDate` is the day the series dates the value for:
 
-- **Banco Central de Chile:** the publication date.
+- **Banco Central de Chile:** the publication date, except for `unidad_de_fomento`.
+- **`unidad_de_fomento`:** the day the UF value is valid for. Values are published up to the 9th of the next month, so rates for the coming days are available ahead of time. See [Unidad de Fomento (UF)](#unidad-de-fomento-uf).
 - **`tipo_cambio_solventar_obligaciones`:** the day the rate applies, which is the day after Banco de México publishes it in the Diario Oficial de la Federación (DOF). Rates for the coming days are available ahead of time.
 - **`equivalencia_monedas_dolar`:** the day the DOF publishes the monthly table of each currency's equivalence to the dollar. A lookup uses that table until the next one is published.
 - **`tipo_cambio_fix`:** the day Banco de México determines the FIX.
@@ -136,7 +146,7 @@ The answer names each stored rate it used in `legs`, and its `rateDate` is the o
   note="The page lives in the Organization's Configuración, under Tipos de cambio. Pick the Rate Source in Fuente oficial; the page defaults to Banco Central de Chile, ?rateSource=banco_de_mexico opens it on Banco de México, ?rateSource=banco_central_do_brasil opens it on Banco Central do Brasil, ?rateSource=superintendencia_financiera_de_colombia opens it on Superintendencia Financiera de Colombia, ?rateSource=superintendencia_de_banca_seguros_y_afp opens it on Superintendencia de Banca, Seguros y AFP, and ?rateSource=central_banks_against_usd opens it on Bancos centrales contra el dólar."
 />
 
-In the app, the rate field of an Invoice and a Movement's reconciliation is prefilled with the Entity's rate. The hint under the field names the series and date of each rate it used, for example **PTAX venda** for a Brazilian Entity, **TRM vigente desde el** and the date for a Colombian Entity, **Tipo de cambio promedio ponderado venta del** and the date for a Peruvian Entity, or the ECB reference rate for EUR in a US Entity. When there is no rate, the field shows why, and you type the rate.
+In the app, the rate field of an Invoice and a Movement's reconciliation is prefilled with the Entity's rate. The hint under the field names the series and date of each rate it used, for example **PTAX venda** for a Brazilian Entity, **TRM vigente desde el** and the date for a Colombian Entity, **Tipo de cambio promedio ponderado venta del** and the date for a Peruvian Entity, **UF del** and the date for a UF amount in a Chilean Entity, or the ECB reference rate for EUR in a US Entity. When there is no rate, the field shows why, and you type the rate.
 
 A manual entry line has no rate field. Sintropix [values the line](/api-reference/ledger-entries#foreign-currency-lines) at the Entity's rate on the Entry Date, and the line shows that rate with its date and series. To use another rate, choose **Usar otro tipo de cambio** and give its reason.
 
@@ -150,7 +160,7 @@ One stored rate, as its Rate Source publishes it.
 | `quoteCurrency` | string | ISO 4217 code of the quote currency, for example `CLP`. |
 | `rateDate` | string (`YYYY-MM-DD`) | The day the series dates the rate for. See [Rate series](#rate-series). |
 | `rate` | decimal string | One major unit of `baseCurrency` equals `rate` major units of `quoteCurrency`, for example `"943.25"`, or `"0.24"` for `COP/CLP`. Always a string, never a float. |
-| `series` | `dolar_observado` \| `tipo_cambio_observado` \| `tipo_cambio_referencial` \| `tipo_cambio_solventar_obligaciones` \| `equivalencia_monedas_dolar` \| `ptax_venda` \| `tipo_cambio_fix` \| `euro_foreign_exchange_reference_rate` \| `cayman_dollar_value` \| `tasa_representativa_del_mercado` \| `tipo_cambio_promedio_ponderado_venta` | Which series the rate came from. |
+| `series` | `dolar_observado` \| `tipo_cambio_observado` \| `tipo_cambio_referencial` \| `tipo_cambio_solventar_obligaciones` \| `equivalencia_monedas_dolar` \| `ptax_venda` \| `tipo_cambio_fix` \| `euro_foreign_exchange_reference_rate` \| `cayman_dollar_value` \| `tasa_representativa_del_mercado` \| `tipo_cambio_promedio_ponderado_venta` \| `unidad_de_fomento` | Which series the rate came from. |
 | `createdAt` | ISO 8601 timestamp | When the rate was stored. |
 
 ## GET `/entities/:entityId/fx-rate`
@@ -287,7 +297,7 @@ Force a sync of published rates from every publisher, or of one series you name.
 
 A given range applies to every publisher. An empty body (or no body) syncs each publisher's default window:
 
-- **Banco Central de Chile:** the last 10 days ending today, on the Chilean calendar.
+- **Banco Central de Chile:** the last 10 days ending today, plus the days up to the 9th of next month, on the Chilean calendar. The extra days collect the UF values published ahead of time; the other Banco Central de Chile series have no rates for them yet.
 - **Banco de México:** the last 10 days ending today, plus the next 7 days, on the Mexico City calendar.
 - **Banco Central do Brasil:** the last 10 days ending today, on the São Paulo calendar.
 - **European Central Bank:** the last 10 days ending today, on the Frankfurt calendar.
