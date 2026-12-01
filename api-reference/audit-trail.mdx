@@ -390,7 +390,9 @@ A booking from a vendor's [Booking Template](/api-reference/partners#booking-tem
 
 An Automation is a Workflow that Sintropix runs for your Organization, such as a recurring load of collections, card expenses, or payroll into the books. Sintropix turns it on for the Entities it works on. Each Run of an Automation calls the API on its own, and each of its writes lands in the trail like any other: in the **Log**, in the **Actividad** of the record it changed, and in the [Audit Trail Feed](#follow-the-audit-trail-feed).
 
-A Run reaches only the Entities its Automation names, and nothing of another Organization. Its envelope carries:
+A Run reaches only the Entities its Automation names, and nothing of another Organization. It also does only the actions its Automation declares, such as booking an Invoice or listing Bank Movements. A request for any other action answers `403` with `WORKLOAD_ACTION_UNDECLARED_ERROR`, and the Run changes nothing. People and API keys are not limited this way.
+
+Each write of a Run carries an envelope with:
 
 | Field | Value |
 | --- | --- |
