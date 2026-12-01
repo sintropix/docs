@@ -190,7 +190,7 @@ Every column of own amounts sums to zero, counting the `unrevalued` and `transla
 
 <AppLink
   url="https://app.sintropix.com/organizations/{organizationId}/consolidated-trial-balance?date={date}"
-  note="The page is Consolidado, under Reportes in the Grupo sidebar, with Balance general, Estado de resultados, KPIs, Flujo de caja, Por cobrar, Por pagar, Ingresos, and Gestión de clientes. Its trail is Reportes › Consolidado: click Consolidado in the trail to switch to another report of the group. It opens in the functional currency of the Entity you came from. Click a cell to open the Consolidated Ledger behind it, narrowed to that Entity or to the eliminations. Click a difference row to open its Links."
+  note="The page is Consolidado, under Reportes in the Grupo sidebar, with Balance general, Estado de resultados, KPIs, Flujo de caja, Por cobrar, Por pagar, Ingresos, and Gestión de clientes. Its trail is Reportes › Consolidado: click Consolidado in the trail to switch to another report of the group. It opens in the functional currency of the group's top-level Parent Entity, the Entity with no parent of its own that heads the others. When the Organization has no Parent Entity, or more than one top-level one, it opens in the functional currency of the Entity you came from. Click a cell to open the Consolidated Ledger behind it, narrowed to that Entity or to the eliminations. Click a difference row to open its Links."
 />
 
 ### When a Link is eliminated
@@ -232,7 +232,7 @@ Every column of the Trial Balance sums to zero, so the total of Activos always e
 
 <AppLink
   url="https://app.sintropix.com/organizations/{organizationId}/consolidated-balance-sheet?date={date}"
-  note="The page is Balance general, under Reportes in the Grupo sidebar, after Consolidado. Its trail is Reportes › Balance general. It opens in the functional currency of the Entity you came from, and the Scope and presentation currency on screen carry over when you switch to Consolidado or Estado de resultados. Click an account row to open its Consolidated Ledger. Click a difference row to open its Links. Pick an Entity in the company menu to open that Entity's own Balance general."
+  note="The page is Balance general, under Reportes in the Grupo sidebar, after Consolidado. Its trail is Reportes › Balance general. It opens in the functional currency of the group's top-level Parent Entity, the Entity with no parent of its own that heads the others. When the Organization has no Parent Entity, or more than one top-level one, it opens in the functional currency of the Entity you came from, and the Scope and presentation currency on screen carry over when you switch to Consolidado or Estado de resultados. Click an account row to open its Consolidated Ledger. Click a difference row to open its Links. Pick an Entity in the company menu to open that Entity's own Balance general."
 />
 
 ### GET /api/organizations/:organizationId/consolidated-trial-balance
@@ -520,7 +520,7 @@ In the app, the group's statement reads like an Entity's income statement: the s
 
 <AppLink
   url="https://app.sintropix.com/organizations/{organizationId}/consolidated-income-statement?groupBy=entity"
-  note="The page is Estado de resultados, under Reportes in the Grupo sidebar, with Consolidado, Balance general, KPIs, Flujo de caja, Por cobrar, Por pagar, Ingresos, and Gestión de clientes. Its trail is Reportes › Estado de resultados: click Estado de resultados in the trail to switch to another report of the group. It opens in the functional currency of the Entity you came from. When you switch between Estado de resultados, Consolidado, and Balance general, the Scope and presentation currency on screen carry over. Click a row or the total to open its Consolidated Ledger over the whole period. Click a month, quarter, or year cell to open it narrowed to that period, or an Entity or Eliminaciones cell to open it narrowed to that column. Click the conversion or in-transit row to open its Links."
+  note="The page is Estado de resultados, under Reportes in the Grupo sidebar, with Consolidado, Balance general, KPIs, Flujo de caja, Por cobrar, Por pagar, Ingresos, and Gestión de clientes. Its trail is Reportes › Estado de resultados: click Estado de resultados in the trail to switch to another report of the group. It opens in the functional currency of the group's top-level Parent Entity, the Entity with no parent of its own that heads the others. When the Organization has no Parent Entity, or more than one top-level one, it opens in the functional currency of the Entity you came from. When you switch between Estado de resultados, Consolidado, and Balance general, the Scope and presentation currency on screen carry over. Click a row or the total to open its Consolidated Ledger over the whole period. Click a month, quarter, or year cell to open it narrowed to that period, or an Entity or Eliminaciones cell to open it narrowed to that column. Click the conversion or in-transit row to open its Links."
 />
 
 ### When a Link is eliminated in the period
