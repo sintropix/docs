@@ -1060,13 +1060,12 @@ Each Integration exports to one Sheet, and each Sheet can be connected only once
 You connect Google Sheets from the app, because Google asks for consent in a browser:
 
 1. Open **Configuración → Integraciones**, click **Conectar integración**, and pick **Google Sheets**.
-2. Paste the address of the Sheet, as your browser shows it with the Sheet open. It starts with `https://docs.google.com/spreadsheets/d/`.
-3. If an Entity of the Organization keeps [Bases](/api-reference/bases), pick the **Base contable** the export reads for that Entity.
-4. Continue on Google with an account that can edit the Sheet, and keep the permission to edit your spreadsheets checked.
+2. If an Entity of the Organization keeps [Bases](/api-reference/bases), pick the **Base contable** the export reads for that Entity.
+3. Continue on Google with an account that can edit the Sheet, and allow access. Google opens its file picker, which lists only spreadsheets. Pick the Sheet.
 
-When you return, Sintropix checks that the account can edit the Sheet by creating its tab, and connects the Integration. It refuses the connection, and stores nothing, when:
+Sintropix gets access to the Sheet you pick and to nothing else in your Drive. When you return, it checks that the account can edit the Sheet by creating its tab, and connects the Integration. It refuses the connection, and stores nothing, when:
 
-- The address isn't the address of a Google Sheet.
+- You left the picker without picking a Sheet.
 - Google can't find the Sheet with the account you authorized.
 - The account can view the Sheet but can't edit it. Share the Sheet with that account as an editor, then connect it again.
 - Another Integration, in this or another Organization, already exports to that Sheet.
