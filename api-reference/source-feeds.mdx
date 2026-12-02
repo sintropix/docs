@@ -266,6 +266,22 @@ A document dated after the day the sync runs lands like any other. For example, 
 
 A document dated before the link date doesn't land. The run lists it in `report.ignored` with the reason `issued_before_link_date`. To land it, [move the link date](#patch-/source-feeds/sourcefeedid) earlier.
 
+## Facturas de compra the Entity issues
+
+A factura de compra (type `46`) is issued by the buyer, not the seller. So when the Entity issues a 46, it is buying, and the document is a purchase. A `dte` Feed that reads through `sii_mirror` or `bsale` lands it as a `payable` [Invoice](/api-reference/invoices), and so it appears in **Compras**, not **Ventas**. The same holds for a nota de crédito (`61`) or nota de débito (`56`) whose reference is a 46.
+
+The DTE still names the Entity as its issuer and the vendor as its receiver, as the SII states it. Every other type the Entity issues, such as a factura (`33`) or a nota on a 33, lands as `receivable`.
+
+| Issued by the Entity | Lands as |
+| --- | --- |
+| `46` | `payable` |
+| `56` or `61` whose reference is a `46` | `payable` |
+| Any other type, including a `56` or `61` on a `33` | `receivable` |
+
+A provider can list the same 46 in both of its books, for example Bsale in its sales documents and in its purchase book. The sync lands it once, as a purchase. The other copy counts as ignored with the reason `direction_mismatch`.
+
+A sync never changes the direction of a document it already landed. A landed 46 keeps the direction it has, and later syncs count it as `skipped`.
+
 ## Ignored documents
 
 A sync **ignores** a document it reads but the Feed doesn't land. Each ignored document counts in `ignored` on its tie-out line and in the run's `ignoredCount`, and the run lists it in `report.ignored` with its reason. A range the books don't track (a tie-out line with `tracked: false`) counts its documents in `ignored` but doesn't list them one by one.
@@ -535,7 +551,7 @@ A sync also links each DTE to the DTEs it references, for example a nota de cré
 
 Sintropix reads the references from two places:
 
-- **The provider's data.** `sii_mirror` and `wasabil` state the references of each document. `bsale` states none.
+- **The provider's data.** `sii_mirror`, `wasabil`, and `bsale` state the references of each document. For `bsale`, only the documents the Entity issues state them.
 - **The attached XML.** When a sync attaches a DTE's XML (see [File attachments](#file-attachments)), Sintropix reads the `<Referencia>` blocks of that XML, whatever the provider. An XML whose type and folio do not match the DTE is not read.
 
 A reference is linked only when its target is already in the Entity's books: a DTE of the same issuer, with the stated type and folio. A target that is not there yet is not linked. For a reference the provider states, a sync that runs after the target lands links it, because every sync reads its whole window again. A reference stated only in the XML is read once, when the sync attaches the XML; to link it later, add it with [`POST /sii/dte/:dteId/references`](/api-reference/sii). A stated code fills a reference that has no code, but never replaces a code the reference already has. A sync never removes a reference.
