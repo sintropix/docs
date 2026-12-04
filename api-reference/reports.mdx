@@ -15,7 +15,7 @@ All amounts are integers in the minor unit of the currency (for example, cents).
 </Note>
 
 <Tip>
-  **Open in the app.** Every report here is a page in the Sintropix web app under `https://app.sintropix.com/{entityId}/`: `balance`, `eight-column-balance`, `income-statement`, `income-statement-by-dimension`, `cash-flow`, `kpis`, `general-ledger`, `journal`, `partner-ledger`, `receivables`, `payables`, `revenue-realization`, `customers`, `fixed-assets`, and `month-end-workbook`. Pass the period as `from` and `to`, as `cutoffDate` alone for the balance sheet, as `exerciseStart` and `cutoffDate` for the eight-column balance and the cash flow statement, as `fromMonth` and `toMonth` (`YYYY-MM`) for the KPIs, or as `month` (`YYYY-MM`) for the month-end close workbook. When you report a figure to a user, link the page it came from. See [Link to the App](/guides/app-links#reports) for every parameter.
+  **Open in the app.** Every report here is a page in the Sintropix web app under `https://app.sintropix.com/{entityId}/`: `balance`, `eight-column-balance`, `income-statement`, `income-statement-by-dimension`, `cash-flow`, `kpis`, `general-ledger`, `general-ledger-report`, `journal`, `partner-ledger`, `receivables`, `payables`, `revenue-realization`, `customers`, `fixed-assets`, and `month-end-workbook`. Pass the period as `from` and `to`, as `cutoffDate` alone for the balance sheet, as `exerciseStart` and `cutoffDate` for the eight-column balance and the cash flow statement, as `fromMonth` and `toMonth` (`YYYY-MM`) for the KPIs, or as `month` (`YYYY-MM`) for the month-end close workbook. When you report a figure to a user, link the page it came from. See [Link to the App](/guides/app-links#reports) for every parameter.
 </Tip>
 
 ## The Fiscal Year in reports
@@ -1519,7 +1519,7 @@ curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/general-ledger
 
 `GET /api/entities/:entityId/ledger/reports/general-ledger`
 
-Returns the whole General Ledger of a window in one response: every account, with its opening balance, its lines, its totals, and its closing balance. Use it to export or archive the complete Libro mayor. To browse one account page by page, use the [general ledger](#general-ledger) instead.
+Returns the whole General Ledger of a window in one response: every account, with its opening balance, its lines, its totals, and its closing balance. Use it to export or archive the complete Libro mayor. Pass `accountId` to read only that account, in the same shape. To browse one account page by page, use the [general ledger](#general-ledger) instead.
 
 It reads the same live lines as the general ledger (`active` and `reversed` entries), so the balances of both always agree. The response is not paginated, so a long window over a busy Entity can be large.
 
@@ -1527,12 +1527,17 @@ It reads the same live lines as the general ledger (`active` and `reversed` entr
 
 | Param | Type | Required | Description |
 | --- | --- | --- | --- |
+| `accountId` | UUID | No | Ledger Account to read. Omit it to read every account |
 | `from` | ISO date | Yes | Window start |
 | `to` | ISO date | Yes | Window end (must be on or after `from`, in the same Fiscal Year) |
+| `sort` | enum | No | Order of the lines inside each account: `entryDate` (default), `entryMemo`, `partnerName`, `debit`, `credit`, or `runningBalance` |
+| `sortDirection` | enum | No | `asc` (default) or `desc` |
 | `basisId` | UUID | Conditional | Required when the Entity has at least one Basis; must be omitted otherwise |
 | `presentationCurrency` | string | No | ISO 4217 code to translate every account into, as on the [general ledger](#the-general-ledger-in-a-presentation-currency) |
 
-A `from` later than `to` returns `400`. A window that crosses a [Fiscal Year](#the-fiscal-year-in-reports) start returns `400` with `LEDGER_WINDOW_CROSSES_FISCAL_YEAR_ERROR`.
+`sort` and `sortDirection` order the lines as the [general ledger](#general-ledger) does. They never change the balances: `runningBalance` is always the balance of the line in date order, and `closingBalance` is the balance after the last line by date.
+
+A `from` later than `to`, a malformed `accountId`, or an unknown `sort` returns `400`. A window that crosses a [Fiscal Year](#the-fiscal-year-in-reports) start returns `400` with `LEDGER_WINDOW_CROSSES_FISCAL_YEAR_ERROR`. An `accountId` that isn't a Ledger Account of the Entity returns `404` with `LEDGER_ACCOUNT_NOT_FOUND_ERROR`.
 
 **Response**
 
@@ -1541,7 +1546,7 @@ A `from` later than `to` returns `400`. A window that crosses a [Fiscal Year](#t
 | `accounts` | array | One item per account, sorted by code, with the fields below |
 | `translation` | object or null | The basis of the translation; `null` in the functional currency. See [The `translation` object](#the-translation-object) |
 
-An account appears when it has a line in the window or carries a nonzero balance into it. An account with no line in the window and no balance doesn't appear.
+An account appears when it has a line in the window or carries a nonzero balance into it. An account with no line in the window and no balance doesn't appear. With `accountId`, `accounts` holds that account alone, or nothing when it has no line in the window and no balance.
 
 Each item in `accounts`:
 
@@ -1553,7 +1558,7 @@ Each item in `accounts`:
 | `debitTotal` | integer | Sum of the debit lines in the window; nonnegative |
 | `creditTotal` | integer | Sum of the credit lines in the window; nonnegative |
 | `closingBalance` | integer | Balance after the account's last line in the window, or `openingBalance` when it has no line |
-| `lines` | array | Lines in the window, sorted by entry date, each with the fields below |
+| `lines` | array | Lines in the window, in the order of `sort` and `sortDirection` (by entry date, oldest first, by default), each with the fields below |
 
 Each item in `lines`:
 
@@ -1567,15 +1572,24 @@ Each item in `lines`:
 | `side` | enum | `debit` or `credit` |
 | `functionalAmount` | integer | Nonnegative magnitude in the functional currency; `0` on a line of a [Translation Entry](/api-reference/ledger-entries#translation-entries) |
 | `presentationAmount` | integer or null | Nonnegative magnitude in the presentation currency; `null` in a functional read |
-| `runningBalance` | integer | Balance after this line, counted from `openingBalance` and signed by the account's normal side |
+| `runningBalance` | integer | Balance after this line in date order, counted from `openingBalance` and signed by the account's normal side. It's the same whatever the sort |
 
 ```bash
 curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/reports/general-ledger?from=2026-01-01&to=2026-10-31" \
   -H "Cookie: <session-cookie>"
+
+# One account, newest lines first
+curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/reports/general-ledger?accountId=<uuid>&from=2026-01-01&to=2026-10-31&sort=entryDate&sortDirection=desc" \
+  -H "Cookie: <session-cookie>"
 ```
 
 <Tip>
-  **Download it from the app.** On the **Libro mayor** page, click **Exportar a Excel** to download this report for the window on screen as `libro-mayor-{from}-{to}.xlsx`. The sheet opens with the Entity, the window, and the currency. When the page shows a presentation currency, the download is in that currency, includes the Translation Entries, and states the basis of the translation. Each account is a block: a **Saldo inicial** row, one row per line (**Fecha**, **Asiento**, **Glosa**, **Contacto**, **RUT**, **Débito**, **Crédito**, **Saldo**), and a **Total** row with the debit total, the credit total, and the closing balance. A last **Calculado** column reads **Sí** on the lines of a [Computed Entry](/api-reference/ledger-entries#computed-entries), such as a Revaluation Entry, and is empty otherwise. The headers follow your language in the app. Every row repeats the account's **Código** and **Cuenta**, so filtering on either column keeps an account's block whole. **Asiento** holds the Ledger Entry id. Amounts are in currency units, not minor units.
+  **Download it from the app.** Click **Exportar a Excel** on either page:
+
+  - **Reportes** → **Libro mayor completo** downloads every account of the window as `libro-mayor-{from}-{to}.xlsx`. Pick the window and the currency on the page. Without a window, it reads the current [Fiscal Year](#the-fiscal-year-in-reports), and the page states the dates it reads.
+  - The **Libro mayor** page downloads only the account on screen, as `libro-mayor-{code}-{from}-{to}.xlsx`, with the window, currency, and sort on screen. The sheet names the account in its head, as **Cuenta: {code} {name}**.
+
+  Both read the Basis picked in the app. The sheet opens with the Entity, the window, and the currency. When the page shows a presentation currency, the download is in that currency, includes the Translation Entries, and states the basis of the translation. Each account is a block: a **Saldo inicial** row, one row per line (**Fecha**, **Asiento**, **Glosa**, **Contacto**, **RUT**, **Débito**, **Crédito**, **Saldo**), and a **Total** row with the debit total, the credit total, and the closing balance. A last **Calculado** column reads **Sí** on the lines of a [Computed Entry](/api-reference/ledger-entries#computed-entries), such as a Revaluation Entry, and is empty otherwise. The headers follow your language in the app. Every row repeats the account's **Código** and **Cuenta**, so filtering on either column keeps an account's block whole. **Asiento** holds the Ledger Entry id. Amounts are in currency units, not minor units.
 </Tip>
 
 ### Open items at a cutoff
