@@ -41,7 +41,7 @@ Every route on this page returns Feeds in this shape.
 | `feedStartDate` | string (`YYYY-MM-DD`) | The link date: the earliest emission date the Feed imports, on the provider's calendar. |
 | `lastSyncedAt` | ISO 8601 timestamp \| null | When the Feed last completed a successful sync. `null` until the first success. |
 | `sourceName` | string | Name of the parent Source. |
-| `lastSyncRun` | sync run object \| null | The most recent sync, whatever its outcome. `null` until the first sync settles. |
+| `lastSyncRun` | sync run object \| null | The most recent sync, whatever its outcome, including a run still in flight. `null` until the first sync starts. |
 | `createdAt`, `updatedAt` | ISO 8601 timestamp | Row timestamps. |
 
 **Sync run object**
@@ -57,10 +57,13 @@ Every route on this page returns Feeds in this shape.
 | `ignoredCount` | integer | Documents the run read and did not land, each for a reason. See [Ignored documents](#ignored-documents). |
 | `rejectedCount` | integer | Documents refused with a reason. |
 | `awaitingCount` | integer | Documents the provider counts but does not list yet, so a later sync lands them. Today only `sii_mirror` boletas; see [SII Mirror boletas](#sii-mirror-boletas). |
-| `outcome` | `success` \| `failure` \| `preview` | `preview` when the run was requested with `preview: true`. |
-| `failureCode` | string \| null | Error code when `outcome` is `failure` and the failure was a coded rejection. |
-| `report` | object | `{ tieOutLines, rejected, ignored?, unreadPeriods?, failedTaxPeriodReads?, divergences, updates, tieOutMismatch?, files? }`. `tieOutLines[]` reconcile counts per range (`{ range: { dteTypeCode, taxPeriod, direction: "issued" \| "received" \| null, providerRef }, tracked, count, landed, skipped, ignored, rejected, awaiting }`), where `landed + skipped + ignored + rejected + awaiting` equals `count`. `rejected[]` list refused documents (`{ externalRef, dteTypeCode, folio, reason, detail, document }`, where `reason` is one of `sii_rejected`, `client_rut_missing`, `client_rut_invalid`, `total_off_scale`, `currency_unknown`, or `document_invalid`). `ignored[]` lists the documents the run ignored, each with its reason; see [Ignored documents](#ignored-documents). `unreadPeriods[]` lists the past months of an SII book the mirror hasn't read yet (`{ taxPeriod, direction }`, where `taxPeriod` is `YYYY-MM` and `direction` is `issued` or `received`); see [Unread months](#unread-months). It is absent on runs recorded before Sintropix listed unread months. `failedTaxPeriodReads[]` lists the months (`YYYY-MM`) of the SII purchase register that the SII mirror failed to answer when the sync looked up the Tax Period and Standing of a Feed's purchases; see [Wasabil Tax Period and Standing](#wasabil-tax-period-and-standing). It is present only when at least one month failed. `divergences[]` list landed documents whose provider copy changed and that the sync left as they are (`{ dteId, externalRef, dteTypeCode, folio, fields: [{ field, landed, provider }] }`, where `field` is one of `total`, `netAmount`, `exemptAmount`, `taxAmount`, `withheldIvaAmount`, `currency`, `issueDate`, `receiverRut`, or `receiverName`). `updates[]` list landed documents whose Standing or Tax Period the sync wrote, in the same shape, where `field` is `standing` or `taxPeriod`, `landed` is the value before, and `provider` the value after; see [Standing and Tax Period](#standing-and-tax-period). `tieOutMismatch` is present only when the provider's stated count and the count read disagree. `files` is present only when the Integration's provider carries document files (`sii_mirror`); see [File attachments](#file-attachments). |
-| `occurredAt` | ISO 8601 timestamp | When the run settled. |
+| `stage` | `reading` \| `landing` \| `attaching` \| null | What a run in flight is doing: `reading` the provider's documents, `landing` them, or `attaching` their [files](#file-attachments). `null` once the run has ended. |
+| `outcome` | `success` \| `failure` \| `preview` \| null | `preview` when the run was requested with `preview: true`. `null` while the run is in flight and hasn't landed yet. A run that has landed states its outcome while it still attaches files. |
+| `failureCode` | string \| null | Error code when `outcome` is `failure` and the failure was a coded rejection, for example `SOURCE_FEED_SYNC_PROVIDER_FAULT_ERROR`, `SOURCE_FEED_SYNC_TIE_OUT_MISMATCH_ERROR`, or `SOURCE_FEED_SYNC_INTERRUPTED_ERROR`. See [Run outcomes](#run-outcomes). |
+| `report` | object | `{ tieOutLines, rejected, ignored?, unreadPeriods?, failedTaxPeriodReads?, divergences, updates, tieOutMismatch?, files? }`. `tieOutLines[]` reconcile counts per range (`{ range: { dteTypeCode, taxPeriod, direction: "issued" \| "received" \| null, providerRef }, tracked, count, landed, skipped, ignored, rejected, awaiting }`), where `landed + skipped + ignored + rejected + awaiting` equals `count`. `rejected[]` list refused documents (`{ externalRef, dteTypeCode, folio, reason, detail, document }`, where `reason` is one of `sii_rejected`, `client_rut_missing`, `client_rut_invalid`, `total_off_scale`, `currency_unknown`, or `document_invalid`). `ignored[]` lists the documents the run ignored, each with its reason; see [Ignored documents](#ignored-documents). `unreadPeriods[]` lists the past months of an SII book the mirror hasn't read yet (`{ taxPeriod, direction }`, where `taxPeriod` is `YYYY-MM` and `direction` is `issued` or `received`); see [Unread months](#unread-months). It is absent on runs recorded before Sintropix listed unread months. `failedTaxPeriodReads[]` lists the months (`YYYY-MM`) of the SII purchase register that the SII mirror failed to answer when the sync looked up the Tax Period and Standing of a Feed's purchases; see [Wasabil Tax Period and Standing](#wasabil-tax-period-and-standing). It is present only when at least one month failed. `divergences[]` list landed documents whose provider copy changed and that the sync left as they are (`{ dteId, externalRef, dteTypeCode, folio, fields: [{ field, landed, provider }] }`, where `field` is one of `total`, `netAmount`, `exemptAmount`, `taxAmount`, `withheldIvaAmount`, `currency`, `issueDate`, `receiverRut`, or `receiverName`). `updates[]` list landed documents whose Standing or Tax Period the sync wrote, in the same shape, where `field` is `standing` or `taxPeriod`, `landed` is the value before, and `provider` the value after; see [Standing and Tax Period](#standing-and-tax-period). `tieOutMismatch` is present only when the provider's stated count and the count read disagree. `providerFault` (`{ status }`) is present only when the run failed with `SOURCE_FEED_SYNC_PROVIDER_FAULT_ERROR`, and carries the HTTP status the provider answered. `files` is present only when the Integration's provider carries document files (`sii_mirror`); see [File attachments](#file-attachments). |
+| `occurredAt` | ISO 8601 timestamp | When the run started. On runs recorded before syncs ran in the background, when the run ended. |
+| `heartbeatAt` | ISO 8601 timestamp | The last time the run reported it was alive. A run in flight moves it about every 30 seconds. |
+| `endedAt` | ISO 8601 timestamp \| null | When the run ended. `null` while the run is in flight. |
 
 ## GET `/source-feeds`
 
@@ -111,7 +114,9 @@ curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/source-feeds" \
 
 ## POST `/source-feeds/:sourceFeedId/sync`
 
-Trigger an on-demand sync of a Source Feed. The response reports how many documents were landed, updated, or skipped.
+Start an on-demand sync of a Source Feed. The call answers at once with the run in flight, and the run continues in the background. Follow it on [`GET /source-feeds`](#get-/source-feeds) until its `endedAt` is set.
+
+A sync you start this way attaches every file the Feed is missing, so a Feed with a large backlog can run for many minutes. In the app, click **Sincronizar** on the Feed's line in the Integration's panel. While the run is in flight, the button reads **Sincronizando…** and is disabled, and the line states the stage, such as **Leyendo los documentos del proveedor…**, **Registrando los documentos…**, or **Adjuntando archivos: N adjuntados, faltan M**.
 
 **Body**
 
@@ -119,9 +124,11 @@ Trigger an on-demand sync of a Source Feed. The response reports how many docume
 | --- | --- | --- | --- |
 | `preview` | boolean | No | When `true`, run the full read and landing but roll everything back at the end, so nothing is written and the run is recorded with `outcome: "preview"`. Default `false`. An empty body runs the sync for real. |
 
-**Response:** `{ feed, run }`, the Feed as the listing now shows it and the sync run object that just settled. The documents and Partners the sync landed are not included; read them back through their own endpoints.
+**Response:** `{ feed, run }`, the Feed as the listing now shows it and the sync run object in flight, with `endedAt: null`, `outcome: null`, and `stage: "reading"`. The documents and Partners the sync lands are never included; read them back through their own endpoints once the run ends.
 
-- **Status:** `200`.
+- **Status:** `202`.
+- **One run at a time.** A Feed has at most one run in flight. Starting a sync while one runs answers `409` with `SOURCE_FEED_SYNC_RUNNING_ERROR` and `params: { sourceFeedId }`. Wait for the run to end, then sync again.
+- **A failed sync still answers `202`.** A credential the provider refuses, a provider fault, or a tie-out mismatch doesn't fail the call: the run ends with `outcome: "failure"` and its `failureCode`. See [Run outcomes](#run-outcomes).
 
 ```bash
 curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/source-feeds/$FEED_ID/sync" \
@@ -141,11 +148,11 @@ curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/source-feeds/$FE
     "integrationId": "d3e4f5a6-b7c8-4d9e-8f0a-1b2c3d4e5f6a",
     "family": "dte",
     "feedStartDate": "2025-01-01",
-    "lastSyncedAt": "2025-12-31T14:02:11.000Z",
+    "lastSyncedAt": "2025-12-30T14:02:11.000Z",
     "sourceName": "Bsale",
     "lastSyncRun": { "...": "same object as run" },
     "createdAt": "2025-01-02T12:00:00.000Z",
-    "updatedAt": "2025-12-31T14:02:11.000Z"
+    "updatedAt": "2025-12-30T14:02:11.000Z"
   },
   "run": {
     "id": "a6b7c8d9-e0f1-4a2b-8c3d-4e5f6a7b8c9d",
@@ -155,18 +162,47 @@ curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/source-feeds/$FE
     "sourceId": "f5a6b7c8-d9e0-4f1a-b2c3-d4e5f6a7b8c9",
     "feedStartDate": "2025-01-01",
     "sweptTo": "2025-12-31",
-    "landedCount": 12,
-    "skippedCount": 340,
-    "ignoredCount": 3,
+    "landedCount": 0,
+    "skippedCount": 0,
+    "ignoredCount": 0,
     "rejectedCount": 0,
     "awaitingCount": 0,
-    "outcome": "success",
+    "stage": "reading",
+    "outcome": null,
     "failureCode": null,
-    "report": { "tieOutLines": [], "rejected": [], "ignored": [], "divergences": [], "updates": [] },
-    "occurredAt": "2025-12-31T14:02:11.000Z"
+    "report": { "tieOutLines": [], "rejected": [], "divergences": [], "updates": [] },
+    "occurredAt": "2025-12-31T14:02:11.000Z",
+    "heartbeatAt": "2025-12-31T14:02:11.000Z",
+    "endedAt": null
   }
 }
 ```
+
+### Run outcomes
+
+Read the end of a run on the Feed's `lastSyncRun` in [`GET /source-feeds`](#get-/source-feeds). Poll every few seconds while `endedAt` is `null`. As it runs, `stage` moves from `reading` to `landing` to `attaching`, and `report.files` counts the files attached so far.
+
+A run ends in one of these ways:
+
+| Outcome | Meaning |
+| --- | --- |
+| `success` | The documents landed. `landedCount`, `skippedCount`, and the other counts state what the run did. |
+| `preview` | The run was requested with `preview: true`. Nothing was written. |
+| `failure` | Nothing landed. `failureCode` states why. |
+
+The failure codes a run can state:
+
+| `failureCode` | Meaning |
+| --- | --- |
+| `SOURCE_FEED_SYNC_PROVIDER_FAULT_ERROR` | The provider answered with an error. `report.providerFault.status` carries the HTTP status it answered. |
+| `SOURCE_FEED_SYNC_TIE_OUT_MISMATCH_ERROR` | The provider's stated count and the count read disagree. `report.tieOutMismatch` carries the range. |
+| `SOURCE_FEED_SYNC_INTERRUPTED_ERROR` | The run stopped before it landed, for example during a Sintropix deploy. Sync again. |
+
+Other codes, such as a credential the provider refuses, are stated the same way.
+
+**Interrupted runs.** A run that stops reporting for more than 2 minutes reads as ended at its last `heartbeatAt`. If it hadn't landed, it reads as `failure` with `SOURCE_FEED_SYNC_INTERRUPTED_ERROR`. If it had landed, it keeps its outcome, and the files it didn't reach count as `deferred`. Your next sync of the Feed starts normally and attaches the files the interrupted run left.
+
+**Scheduled syncs.** The 4-hour schedule skips a Feed that has a run in flight, because that run already reads it.
 
 ## PATCH `/source-feeds/:sourceFeedId`
 
@@ -198,7 +234,7 @@ Delete a Source Feed. The parent Source and any already-imported documents are u
 
 When you connect a `wasabil` Integration, Sintropix registers a webhook named **Sintropix** in your Wasabil company. Wasabil calls it when a sales, export, or purchase document changes status, and when Wasabil receives a document. Each call asks for a sync of every Feed of that Integration.
 
-- **When it runs.** Sintropix syncs the Feed once at least 30 seconds after the first call, usually within about a minute. Calls that arrive while the Feed waits join that sync, so a burst of documents lands in a single sync. A call that arrives while the sync runs asks for one more sync.
+- **When it runs.** Sintropix syncs the Feed once at least 30 seconds after the first call, usually within about a minute. Calls that arrive while the Feed waits join that sync, so a burst of documents lands in a single sync. A call that arrives while the sync runs asks for one more sync. While a sync you started runs, the requested sync waits until it ends.
 - **What it reads.** The sync is the same one the 4-hour schedule runs: it reads the Feed's whole [sync window](#the-sync-window) from Wasabil. It doesn't use the content of Wasabil's call.
 - **Received documents.** Wasabil takes in received documents in batches, so a received document reaches Sintropix only after Wasabil itself holds it.
 - **The 4-hour schedule stays.** If a call is lost or a requested sync fails, the next scheduled sync lands the documents.
@@ -445,7 +481,7 @@ The mirror may not have read the current month yet, for example in the first hou
 
 ### Recent months
 
-The SII can still change a month for a while after it closes, so the mirror reads its newest months again on every pass. A sync needs the current month, on the Chilean calendar, and the 2 months before it to hold an answer the mirror read in the last 24 hours. If one of them doesn't, the sync fails with `424`.
+The SII can still change a month for a while after it closes, so the mirror reads its newest months again on every pass. A sync needs the current month, on the Chilean calendar, and the 2 months before it to hold an answer the mirror read in the last 24 hours. If one of them doesn't, the run ends with `outcome: "failure"` and `SOURCE_FEED_SYNC_PROVIDER_FAULT_ERROR`.
 
 An older month only needs an answer, of any age. A Feed with an early link date keeps syncing, and an older month lands as the mirror last read it. A past month with no answer at all is [unread](#unread-months), whatever its age.
 
@@ -469,7 +505,7 @@ A preview reports unread months the same way.
 
 In the app, the Feed's last sync says **Aún no leído del SII**, followed by the unread months as ranges, such as *jul 2026 – ago 2026*, and *Se está leyendo y aparecerá en una próxima sincronización.* The run detail lists each unread month with its book, **Recibidos** or **Emitidos**.
 
-Two gaps still fail the sync with `424`: an RCV month that holds the summary but not the detail, and a [recent month](#recent-months) the mirror hasn't read in the last 24 hours.
+Two gaps still fail the run with `SOURCE_FEED_SYNC_PROVIDER_FAULT_ERROR`: an RCV month that holds the summary but not the detail, and a [recent month](#recent-months) the mirror hasn't read in the last 24 hours.
 
 ## File attachments
 
@@ -487,7 +523,7 @@ Other Integration kinds (for example `mercadopago`, `mercadolibre`) report no fi
 
 **Gap rule.** The sync attaches only the kinds the Invoice does not already have. Any PDF already on the Invoice satisfies the PDF slot, whether an earlier sync or a user attached it. Same for XML. If a user later deletes a file that a sync attached, the next sync attaches it again.
 
-**Cap.** A sync you trigger with `POST /source-feeds/:sourceFeedId/sync` attaches at most 200 files, and a scheduled sync at most 1000. The rest are counted in `deferred` and picked up on the next sync.
+**Cap.** A sync you start with `POST /source-feeds/:sourceFeedId/sync` has no cap: it attaches every file the Feed is missing. A scheduled sync attaches at most 1000 files. The rest are counted in `deferred` and picked up on the next sync.
 
 **Order.** The sync attaches the files of credit and debit notes (`61`, `56`, `112`, `111`) before those of every other document, newest first within each group. A nota states the documents it references only in its XML, so attaching its files first lets its references be read sooner, even when the Feed has a large backlog of newer facturas and boletas.
 
@@ -506,7 +542,7 @@ Other Integration kinds (for example `mercadopago`, `mercadolibre`) report no fi
 | `attached` | integer | Files the sync added to an Invoice. |
 | `held` | integer | Files the Invoice already had (a matching PDF or XML was already attached). |
 | `missing` | integer | Files the provider does not hold. |
-| `deferred` | integer | Files past the per-sync cap. The next sync attaches them. |
+| `deferred` | integer | Files the sync didn't reach: past a scheduled sync's cap, or left by an [interrupted run](#run-outcomes). The next sync attaches them. |
 | `failed` | array | Files the sync could not attach. See below. |
 
 Each entry in `failed[]`:
@@ -562,10 +598,10 @@ A reference is linked only when its target is already in the Entity's books: a D
 
 | Status | Meaning |
 | --- | --- |
-| `200` | Success on `GET`, `PATCH`, `DELETE`, `POST /sync`. |
+| `200` | Success on `GET`, `PATCH`, `DELETE`. |
+| `202` | Sync started (`POST /sync`). The run continues in the background. |
 | `201` | Source Feed created. |
 | `400` | Validation error, or missing `x-audit-actor` on a key-authenticated mutation. |
 | `404` | Entity, Source Feed (`SOURCE_FEED_NOT_FOUND_ERROR`), Source (`SOURCE_NOT_FOUND_ERROR`), or Integration (`INTEGRATION_NOT_FOUND_ERROR`) not found. |
-| `409` | The Feed id already exists (`SOURCE_FEED_ALREADY_EXISTS_ERROR`), the Entity already has a Feed of the family (`SOURCE_FEED_FAMILY_ALREADY_FED_ERROR`), the Source already has a Feed (`SOURCE_FEED_SOURCE_ALREADY_FED_ERROR`), or the new Source's name is taken (`SOURCE_NAME_ALREADY_EXISTS_ERROR`). On a sync: the provider's stated count and the count read disagree (`SOURCE_FEED_SYNC_TIE_OUT_MISMATCH_ERROR`). |
+| `409` | The Feed id already exists (`SOURCE_FEED_ALREADY_EXISTS_ERROR`), the Entity already has a Feed of the family (`SOURCE_FEED_FAMILY_ALREADY_FED_ERROR`), the Source already has a Feed (`SOURCE_FEED_SOURCE_ALREADY_FED_ERROR`), or the new Source's name is taken (`SOURCE_NAME_ALREADY_EXISTS_ERROR`). On a sync: a run of the Feed is already in flight (`SOURCE_FEED_SYNC_RUNNING_ERROR`). |
 | `422` | The Integration's provider doesn't feed the family (`SOURCE_FEED_FAMILY_NOT_FED_ERROR`). |
-| `424` | The provider refused the sync (`SOURCE_FEED_SYNC_PROVIDER_FAULT_ERROR`). See [Provider refusals](/api-reference/overview#provider-refusals). |
