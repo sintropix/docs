@@ -19,8 +19,10 @@ An importer whose own tool already approved the expense creates it approved, so 
 
 <AppLink
   url="https://app.sintropix.com/{entityId}/reimbursements?status=pending_approval"
-  note="Rendiciones. The status parameter picks the view: pending_approval (Por aprobar), needs_review (Por revisar), booked (Contabilizadas), or rejected_or_excluded (Rechazadas / Excluidas). Add open={reimbursementId} to open a Reimbursement's side panel. Nueva rendición creates one."
+  note="Rendiciones. The status parameter picks the view: pending_approval (Por aprobar), needs_review (Por revisar), booked (Contabilizadas), or rejected_or_excluded (Rechazadas / Excluidas); rejected or excluded opens Rechazadas / Excluidas narrowed to that status. Add open={reimbursementId} to open a Reimbursement's side panel. Nueva rendición creates one. The search box, the Filtros menu, and Visualización also live in the URL, so a copied link opens the same narrowed list."
 />
+
+In **Rendiciones**, the toolbar works as in **Compras** and **Ventas**. **Buscar** searches within the chosen view. **Filtros** narrows it by **Estado**, **Fuente** (shown only when the Entity has a Reimbursement Feed), **Persona**, **Categoría**, **Comprobante**, **Moneda**, **Estado de pago**, **Fecha del gasto**, and **Monto** (once you pick a **Moneda**), and shows each active filter as a chip you can remove. **Visualización** hides columns; every column shows by default. The same filters are on [`GET /reimbursements`](#get-/reimbursements).
 
 ## Concepts
 
@@ -285,14 +287,22 @@ curl -X POST "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursements" 
 
 `GET /api/entities/:entityId/reimbursements`
 
-List the Entity's Reimbursements, newest expense first. Reimbursements with the same `expenseDate` come in a stable order.
+List the Entity's Reimbursements, newest expense first. Reimbursements with the same `expenseDate` come in a stable order. Every filter you send narrows the list further. An unknown parameter or a value that breaks its rule receives `400`.
 
 **Query parameters**
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `statuses` | string | No | Comma-separated statuses to keep, such as `needs_review` or `rejected,excluded`. Omit for every status. |
+| `search` | string | No | Case-insensitive contains-match on `number`, `memo`, `merchantName`, `merchantTaxId`, `documentNumber`, and `partnerName`. A search that reads as an amount also matches `amount`; see [Search by amount](/api-reference/overview#search-by-amount). At most 100 characters; blank is ignored. |
 | `partnerId` | uuid | No | Keep only the Reimbursements of this person. |
+| `categoryId` | uuid | No | Keep only the Reimbursements of this [category](#reimbursement-categories). |
+| `reimbursementFeedId` | uuid or `none` | No | Keep only the Reimbursements this [Reimbursement Feed](/api-reference/reimbursement-feeds) landed, or `none` for those with no `reimbursementFeedId`. |
+| `receiptKind` | string | No | `receipt` or `invoice`. |
+| `currency` | string | No | Keep only the Reimbursements in this currency code, such as `CLP`. |
+| `paymentStatus` | string | No | `paid`, `partial`, or `unpaid`. A Reimbursement that isn't booked has no `paymentStatus`, so it never matches. |
+| `expenseDateFrom`, `expenseDateTo` | date | No | Keep only the Reimbursements whose `expenseDate` is on or after, and on or before, these dates (`YYYY-MM-DD`). |
+| `amountMin`, `amountMax` | integer | No | Keep only the Reimbursements whose `amount` is at least, and at most, this value, in minor units. Non-negative. Pair them with `currency`, since minor units only compare within one currency. |
 | `limit` | integer | No | Page size, 1 to 100. Default `50`. |
 | `cursor` | string | No | The `nextCursor` of the previous page. An invalid cursor receives `400`. |
 
@@ -305,6 +315,19 @@ List the Entity's Reimbursements, newest expense first. Reimbursements with the 
 
 ```bash
 curl "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursements?statuses=needs_review" \
+  -H "x-api-key: $SINTROPIX_API_KEY"
+```
+
+The booked CLP Reimbursements still unpaid, spent in November 2026, that mention taxi:
+
+```bash
+curl -G "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursements" \
+  --data-urlencode "statuses=booked" \
+  --data-urlencode "paymentStatus=unpaid" \
+  --data-urlencode "currency=CLP" \
+  --data-urlencode "expenseDateFrom=2026-11-01" \
+  --data-urlencode "expenseDateTo=2026-11-30" \
+  --data-urlencode "search=taxi" \
   -H "x-api-key: $SINTROPIX_API_KEY"
 ```
 
