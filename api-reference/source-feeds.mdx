@@ -56,7 +56,7 @@ Every route on this page returns Feeds in this shape.
 | `skippedCount` | integer | Documents already present and unchanged. |
 | `ignoredCount` | integer | Documents the run read and did not land, each for a reason. See [Ignored documents](#ignored-documents). |
 | `rejectedCount` | integer | Documents refused with a reason. |
-| `awaitingCount` | integer | Documents the provider counts but does not list yet, so a later sync lands them. Today only `sii_mirror` boletas; see [SII Mirror boletas](#sii-mirror-boletas). |
+| `awaitingCount` | integer | Documents the provider counts but does not list yet, so a later sync lands them. Today only `sii_mirror`: boletas the SII hasn't itemized yet (see [SII Mirror boletas](#sii-mirror-boletas)), and export documents whose XML the mirror can't serve yet (see [Export documents](#export-documents)). |
 | `stage` | `reading` \| `landing` \| `attaching` \| null | What a run in flight is doing: `reading` the provider's documents, `landing` them, or `attaching` their [files](#file-attachments). `null` once the run has ended. |
 | `outcome` | `success` \| `failure` \| `preview` \| null | `preview` when the run was requested with `preview: true`. `null` while the run is in flight and hasn't landed yet. A run that has landed states its outcome while it still attaches files. |
 | `failureCode` | string \| null | Error code when `outcome` is `failure` and the failure was a coded rejection, for example `SOURCE_FEED_SYNC_PROVIDER_FAULT_ERROR`, `SOURCE_FEED_SYNC_TIE_OUT_MISMATCH_ERROR`, or `SOURCE_FEED_SYNC_INTERRUPTED_ERROR`. See [Run outcomes](#run-outcomes). |
@@ -317,6 +317,25 @@ The DTE still names the Entity as its issuer and the vendor as its receiver, as 
 A provider can list the same 46 in both of its books, for example Bsale in its sales documents and in its purchase book. The sync lands it once, as a purchase. The other copy counts as ignored with the reason `direction_mismatch`.
 
 A sync never changes the direction of a document it already landed. A landed 46 keeps the direction it has, and later syncs count it as `skipped`.
+
+## Export documents
+
+A `dte` Feed lands a factura, nota de débito, or nota de crédito de exportación (`110`, `111`, `112`) with its [Invoice in the currency and total of its Totales](/api-reference/invoices#export-documents), and its DTE in the pesos the SII registered. Every other document lands its Invoice in the pesos of its DTE, even when the document is priced in UF.
+
+Each provider states the currency of the sale differently:
+
+| Provider | Currency and total of the Invoice | Pesos of the DTE |
+| --- | --- | --- |
+| `wasabil` | The currency and total Wasabil states for the sale. | The amounts Wasabil sent to the SII. |
+| `sii_mirror` | The Totales of the document's XML. The RCV states pesos alone, so an export document lands only with its XML. Until the mirror can serve the XML, the document counts in `awaiting` on its tie-out line and in the run's `awaitingCount`, and a later sync lands it. | The amounts of the RCV. |
+| `bsale` | Bsale states one set of amounts, in the currency of the document. | The same amounts, so a Bsale document in another currency is refused with `currency_unknown`. |
+
+A sync refuses a document with `currency_unknown` in `report.rejected` when:
+
+- Its DTE is stated in a currency other than `CLP`.
+- It is an export document whose Totales state no currency, or a currency Sintropix doesn't know.
+
+Export documents landed before this rule keep their Invoice in pesos, and a sync doesn't change them. See [Export documents already in the books](/api-reference/invoices#export-documents).
 
 ## Ignored documents
 
