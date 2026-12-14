@@ -1,7 +1,7 @@
 ---
 title: "Sintropix Bank Movements API: Book, Match, and Transfer"
 sidebarTitle: "Bank Movements"
-description: "List Bank Movements of one Bank Account or of the whole Entity, get match candidates, book or match a movement, assign an overpayment from the Suspense Account, and record internal transfers."
+description: "List Bank Movements of one Bank Account or of the whole Entity, export them to Excel, get match candidates, book or match a movement, assign an overpayment from the Suspense Account, and record internal transfers."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
@@ -116,7 +116,7 @@ Erwin loads only the rows that succeeded, and skips failed ones. Each row become
 Erwin only reads Ontop. It never pays, tops up, approves, signs, or changes anything on Ontop's site.
 
 <Note>
-  Most routes on this page are nested under a Bank Account. The base path is `/api/entities/:entityId/bank-accounts/:bankAccountId/movements`, and `:movementId` is a UUID. The one exception is [`GET /bank-movements/pages`](#get-/api/entities/entityid/bank-movements/pages), which sits directly under the Entity and lists the Movements of every Bank Account.
+  Most routes on this page are nested under a Bank Account. The base path is `/api/entities/:entityId/bank-accounts/:bankAccountId/movements`, and `:movementId` is a UUID. The exceptions are [`GET /bank-movements/pages`](#get-/api/entities/entityid/bank-movements/pages) and its [Excel export](#export-movements-to-excel), which sit directly under the Entity and cover the Movements of every Bank Account.
 </Note>
 
 <Note>
@@ -276,6 +276,63 @@ curl "https://api.sintropix.com/api/entities/$ENTITY_ID/bank-movements/pages?sta
 ```
 
 In the app, the same listing is at `/{entityId}/banks/movements`. See [Link to the app](/guides/app-links).
+
+## Export movements to Excel
+
+Download a listing of Movements as an Excel workbook (`.xlsx`): every Movement its filters keep, not only the first page, in the order and grouping of the listing. In the app, click **Exportar a Excel** in the header of a Bank Account's movements or of **Movimientos**. The button exports the view on screen, with its filters, search, sort, and grouping. It's disabled when the view has no rows.
+
+| Route | Listing it exports |
+| --- | --- |
+| GET `/api/entities/:entityId/bank-accounts/:bankAccountId/movements/export` | One Bank Account, as [`GET /movements`](#get-/movements). |
+| GET `/api/entities/:entityId/bank-movements/export` | Every Bank Account of the Entity, as [`GET /bank-movements/pages`](#get-/api/entities/entityid/bank-movements/pages). |
+
+Any Role that can read the Entity can export.
+
+**Query parameters**
+
+Each route takes the query parameters of the listing it exports, except `cursor`, `aroundMovementId`, and `limit`: the file always holds every matching Movement. The defaults are the listing's, so the Entity-wide export groups by Bank Account unless you pass `groupBy`.
+
+**Response**
+
+`200` with the file. The `Content-Type` is `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, and the `Content-Disposition` header names the file in its `filename*` (UTF-8) form. The name joins the view, the Entity, the Partner when you filter by one, and the dates, with ` · `. The view is the Bank Account's name, or **Movimientos** for every account. The dates are the `movementDateFrom` to `movementDateTo` range, or *al* the latest date (today when you send no dates) when there's no start. For example, `Banco BCI CLP · Toku SpA · Prisa · al 2026-12-14.xlsx`.
+
+The workbook has two sheets:
+
+- **Movimientos**: one row per Movement, under a bold, frozen header row. The columns are **Fecha**, **Cuenta bancaria**, **Moneda**, **Descripción**, **Referencia bancaria**, **Contacto**, **RUT**, **Tipo** (**Débito** or **Crédito**), **Monto**, **Saldo**, **Estado**, and **Seguimiento**.
+- **Filtros**: the view, the Entity, each filter you applied, the grouping, the sort, who exported the file, the number of rows, and when it was exported, in Chile's time.
+
+Cells keep their type, so you can sort and sum them in Excel:
+
+- **Fecha** is an Excel date.
+- **Monto** and **Saldo** are numbers in major units of the account's currency, such as `1250000` for CLP 1,250,000 or `12.50` for USD 12.50. **Monto** is signed: money in is positive, money out negative. **Saldo** is the Movement's `runningBalance`.
+- **RUT** and **Referencia bancaria** are text, so leading zeros stay.
+
+The sheet names, column names, and labels follow the language of the User who exports: Spanish, or English with **Movements** and **Filters** as sheet names. A Run of an Automation exports in Spanish.
+
+**Limits and errors**
+
+A sheet holds at most 1,048,575 rows below its header. When the filters keep more Movements, the export writes nothing and answers `422` with code `LISTING_EXPORT_TOO_MANY_ROWS_ERROR`. Its `params` carry `rowCount`, the Movements the filters keep, and `maxRowCount`, `1048575`. Narrow the filters, for example the dates, and export again. The app says how many rows the view has and asks you to narrow it.
+
+```json
+{
+  "statusCode": 422,
+  "timestamp": "2026-12-14T15:02:11.204Z",
+  "path": "/api/entities/{entityId}/bank-movements/export",
+  "requestId": "0c6f2b8e-4d1a-4f3b-9a7e-2e5d8c1b6a90",
+  "code": "LISTING_EXPORT_TOO_MANY_ROWS_ERROR",
+  "params": { "rowCount": 1250000, "maxRowCount": 1048575 }
+}
+```
+
+The file streams while Sintropix writes it. If the export fails after the download starts, the connection is cut, so a download that ends without an error is a complete file. Treat a cut download as a failure and try again.
+
+To export the unreconciled Movements of one account for December:
+
+```bash
+curl "https://api.sintropix.com/api/entities/$ENTITY_ID/bank-accounts/$BANK_ACCOUNT_ID/movements/export?status=unreconciled&movementDateFrom=2026-12-01&movementDateTo=2026-12-31" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -o movimientos.xlsx
+```
 
 ## GET `/movements/:movementId/match-candidates`
 
@@ -947,3 +1004,4 @@ A blank `reason`, or one longer than 1,000 characters, is refused with `400`. Ea
 | `403` | Read-only key attempted a mutation. |
 | `404` | Entity, Bank Account, or Movement not found. |
 | `409` | Domain conflict (already booked, already matched, duplicate `id` or `externalRef`, and so on). |
+| `422` | The [export](#export-movements-to-excel) would pass the rows an Excel sheet holds (`LISTING_EXPORT_TOO_MANY_ROWS_ERROR`). |

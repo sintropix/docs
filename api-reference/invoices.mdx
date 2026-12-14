@@ -1,7 +1,7 @@
 ---
 title: "Sintropix Invoices API: Create, Book, and Link DTEs"
 sidebarTitle: "Invoices"
-description: "List, create, edit, book, and delete AR and AP Invoices. Attach or detach a Chilean DTE and paginate over invoice documents for an Entity."
+description: "List, create, edit, book, and delete AR and AP Invoices. Attach or detach a Chilean DTE, paginate over invoice documents for an Entity, and export them to Excel."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
@@ -388,6 +388,56 @@ To find the payable documents that someone has written about in their ERP Thread
 ```bash
 curl "https://api.sintropix.com/api/entities/$ENTITY_ID/invoices/pages?direction=payable&erpThread=with" \
   -H "x-api-key: $SINTROPIX_API_KEY"
+```
+
+## GET `/invoices/export`
+
+Download the invoice listing as an Excel workbook (`.xlsx`): every document its filters keep, not only the first page, in the order and grouping of [`GET /invoices/pages`](#get-/invoices/pages). In the app, click **Exportar a Excel** in the header of **Compras**, **Ventas**, the documents of a Source, or **Estados incompatibles**. The button exports the view on screen, with its filters, search, sort, and grouping. It's disabled when the view has no rows. The Organization-wide listing has no export yet.
+
+Any Role that can read the Entity can export.
+
+**Query parameters**
+
+The query parameters of [`GET /invoices/pages`](#get-/invoices/pages), except `cursor` and `limit`: the file always holds every matching document. The defaults are the same.
+
+**Response**
+
+`200` with the file. The `Content-Type` is `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, and the `Content-Disposition` header names the file in its `filename*` (UTF-8) form. The name joins the view, the Entity, the Partner when you filter by one, and the dates, with ` · `:
+
+- The view is **Compras** for `direction=payable` and **Ventas** for `direction=receivable`. With no `direction`, it's the Source's name when you pass `sourceId`, **Otras fuentes** for `sourceId=none`, **Estados incompatibles** for `standing=incompatible`, and **Documentos** otherwise.
+- The dates are the `issueDateFrom` to `issueDateTo` range, or *al* the latest date (today when you send no dates) when there's no start.
+
+For example, `Compras · Carvuk · 2026-11-01 a 2026-11-30.xlsx`.
+
+The workbook has two sheets:
+
+- **Documentos**: one row per document, under a bold, frozen header row. The columns are **Documento** (the [document name](#document-names)), **Folio**, **Fecha de emisión**, **Fecha de vencimiento**, **Período tributario**, **Contacto**, **RUT**, **Moneda**, **Neto**, **Exento**, **IVA**, **IVA retenido**, **Total**, **Pendiente** (the `openAmount`), **Estado**, **Cuenta contable**, **Estado de pago**, **Fecha de pago**, **Fecha prevista** (the [expected settlement date](#expected-settlement-date)), **Estado SII**, **Fuente**, **Glosa**, and **Seguimiento**. **Neto**, **Exento**, **IVA**, **IVA retenido**, **Período tributario**, and **Estado SII** come from the DTE and are empty on a document without one.
+- **Filtros**: the view, the Entity, each filter you applied, the grouping, the sort, who exported the file, the number of rows, and when it was exported, in Chile's time.
+
+Cells keep their type, so you can sort and sum them in Excel:
+
+- Dates are Excel dates.
+- Amounts are numbers in major units of the document's `currency`, such as `1190000` for CLP 1,190,000 or `12.50` for USD 12.50.
+- **Folio** and **RUT** are text, so leading zeros stay.
+
+The sheet names, column names, and labels follow the language of the User who exports: Spanish, or English with **Documents** and **Filters** as sheet names, and **Bills** and **Invoices** for the purchases and sales views. A Run of an Automation exports in Spanish.
+
+**Limits and errors**
+
+A sheet holds at most 1,048,575 rows below its header. When the filters keep more documents, the export writes nothing and answers `422` with code `LISTING_EXPORT_TOO_MANY_ROWS_ERROR`. Its `params` carry `rowCount`, the documents the filters keep, and `maxRowCount`, `1048575`. Narrow the filters, for example the issue dates, and export again. The app says how many rows the view has and asks you to narrow it.
+
+The file streams while Sintropix writes it. If the export fails after the download starts, the connection is cut, so a download that ends without an error is a complete file. Treat a cut download as a failure and try again.
+
+<Note>
+  `export` is a fixed path segment, not an Invoice id: `GET /invoices/export` always returns a file, never a single Invoice.
+</Note>
+
+To export November's purchases:
+
+```bash
+curl "https://api.sintropix.com/api/entities/$ENTITY_ID/invoices/export?direction=payable&issueDateFrom=2026-11-01&issueDateTo=2026-11-30" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -o compras.xlsx
 ```
 
 ## POST `/invoices`
@@ -1213,3 +1263,4 @@ A blank `reason`, or one longer than 1,000 characters, is refused with `400`.
 | `403` | The caller's Role can't write, for example a `viewer` excluding an Invoice. |
 | `404` | Entity, Invoice, or Deferral not found. |
 | `409` | Cannot delete a booked Invoice, structural DTE edit or DTE removal refused on a booked Invoice (`INVOICE_BOOKED_FIELDS_LOCKED_ERROR`), booking refused because the Invoice or DTE changed since the read (`INVOICE_BOOKING_CHANGED_ERROR`), the Invoice is excluded (`INVOICE_EXCLUDED_ERROR`) or not excluded (`INVOICE_NOT_EXCLUDED_ERROR`), a Payment Order pins its Partner, currency, and kind (`INVOICE_PAYMENT_ORDERS_PIN_ERROR`), a DTE write or removal or a kind switch on a Sales Summary Invoice (`DTE_HELD_BY_SALES_SUMMARY_ERROR`), a credit note's kind can't switch (`INVOICE_DOCUMENT_KIND_FIXED_ERROR`), `controlLineId` doesn't fit the kind (`CONTROL_LINE_CONTRADICTS_DOCUMENT_KIND_ERROR`), a `tax_only` line sits on a receivable or payable account (`TAX_ONLY_LINE_ON_CONTROL_ACCOUNT_ERROR`), a `tax_only` line carries a deferral or an accrual (`DEFERRAL_DOCUMENT_KIND_NOT_SUPPORTED_ERROR`, `ACCRUAL_DOCUMENT_KIND_NOT_SUPPORTED_ERROR`), Invoice or entry id already exists, DTE already attached, duplicate DTE identity, and so on. |
+| `422` | The [export](#get-/invoices/export) would pass the rows an Excel sheet holds (`LISTING_EXPORT_TOO_MANY_ROWS_ERROR`). |
