@@ -294,7 +294,7 @@ Each route takes the query parameters of the listing it exports, except `cursor`
 
 **Response**
 
-`200` with the file. The `Content-Type` is `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, and the `Content-Disposition` header names the file in its `filename*` (UTF-8) form. The name joins the view, the Entity, the Partner when you filter by one, and the dates, with ` · `. The view is the Bank Account's name, or **Movimientos** for every account. The dates are the `movementDateFrom` to `movementDateTo` range, or *al* the latest date (today when you send no dates) when there's no start. For example, `Banco BCI CLP · Toku SpA · Prisa · al 2026-12-14.xlsx`.
+`200` with the file. The `Content-Type` is `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, and the `Content-Disposition` header names the file in its `filename*` (UTF-8) form. The name joins the view, the Entity, the Partner when you filter by one, and the dates, with ` · `. The view is the Bank Account's name, or **Movimientos** for every account. The dates are the `movementDateFrom` to `movementDateTo` range, or *al* the latest date (today when you send no dates) when there's no start. For example, `Banco BCI CLP · Acme SpA · Prisa · al 2026-12-14.xlsx`.
 
 The workbook has two sheets:
 
