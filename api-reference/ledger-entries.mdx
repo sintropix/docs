@@ -358,7 +358,7 @@ A foreign line states its currency and its amount. Sintropix works out its funct
 | `published` | The rate of the Entity's Rate Source on or before the Entry Date, dated in `transactionFxRateDate` |
 | `overridden` | A rate the caller stated with `overrideFxRate` and its reason |
 | `settled_item` | The carrying rate of the open line the line settles, dated in `transactionFxRateDate`. A line with [`settlesLineId`](#settle-open-lines) posts it, as does the settlement line of a [bank Match or Assign](/api-reference/bank-movements#settle-a-foreign-open-item) |
-| `stated` | A rate the caller stated without a check: every foreign line booked before Sintropix valued foreign lines. [Invoice booking](/api-reference/invoices#foreign-currency-invoices) and the [bank routes](/api-reference/bank-movements#foreign-currency-and-the-exchange-difference) value their lines like this page does |
+| `stated` | A rate a document states: the Control Line of an Invoice in another currency whose DTE is in pesos, valued at the DTE's total (see [Foreign-currency invoices](/api-reference/invoices#foreign-currency-invoices)). Also every foreign line booked before Sintropix valued foreign lines, at the rate its caller stated without a check. [Invoice booking](/api-reference/invoices#foreign-currency-invoices) and the [bank routes](/api-reference/bank-movements#foreign-currency-and-the-exchange-difference) value their lines like this page does |
 
 The valuation adds these refusals, all `409`:
 
@@ -537,7 +537,7 @@ If the credit line of the example above carried 943000, the dry run, like the wr
 
 In the new entry screen, you type a foreign line's currency and amount. As you type, the screen runs a dry run and shows what Sintropix would book: each line's figure, the rate with its date and series, any rounding, the totals, and **Balanceado** or **Diferencia**. **Usar otro tipo de cambio** opens the override. There you type the rate and its required **Motivo**, and see the published rate it replaces and the difference. A currency the Rate Source doesn't publish is refused on its line, with the next step.
 
-A booked entry shows each foreign line's rate origin and date: **Publicado para el** and the date, or **Tipo de cambio propio** with its reason and the published rate it replaced. A line booked before Sintropix valued foreign lines shows **Indicado al contabilizar**.
+A booked entry shows each foreign line's rate origin and date: **Publicado para el** and the date, or **Tipo de cambio propio** with its reason and the published rate it replaced. A line with the `stated` origin, such as the Control Line of an export Invoice or a line booked before Sintropix valued foreign lines, shows **Indicado al contabilizar**.
 
 ## POST /api/entities/:entityId/ledger/entries/bulk
 

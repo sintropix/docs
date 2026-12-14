@@ -104,6 +104,21 @@ Documents with no DTE behind them are named differently:
 
 `documentName` is read-only and derived on every read: change the DTE or `documentNumber` and it follows. In the app, **Compras** and **Ventas** show it in the **Documento** column, and hovering it shows the full type name. The rest of the app names a document the same way: the reconciliation candidates in **Bancos**, the link chips in **Tareas**, the record card in **Chat** and the thread titles in **Bandeja**, the customer's invoices in **Gestión de clientes**, the orders of a **Nómina**, and the confirmation when you delete a document. [`GET /invoices/pages`](#get-/invoices/pages) searches it and sorts by it.
 
+## Export documents
+
+A factura de exportación (`110`), nota de débito de exportación (`111`), or nota de crédito de exportación (`112`) states the sale in its own currency, in its Totales, and the pesos the SII registers apart. Sintropix keeps both figures:
+
+- **The Invoice holds the claim.** Its `currency` and `total` are the currency and total of the Totales, for example USD 520.00. You collect it, match it, and see it revalued like any other Invoice in another currency.
+- **The DTE holds what the SII registered.** Its `currency` is `CLP` and its `total` is the pesos the SII registered, for example CLP 509,538. Every DTE is in pesos, so the sales book and the F29 tie out to the SII.
+
+Every other document's Invoice is in the pesos of its DTE. A factura (`33`) priced in UF owes pesos, so its Invoice stays in CLP.
+
+When you book an Invoice in another currency whose DTE is in pesos, its Control Line is valued at the DTE's pesos, so the revenue equals the base the SII taxed. See [Foreign-currency invoices](#foreign-currency-invoices). A [Source Feed](/api-reference/source-feeds#export-documents) lands export documents this way.
+
+**Export documents already in the books.** An export document landed before this rule keeps its Invoice in pesos. To move an open one to the currency of its Totales, unbook it, change the Invoice's `currency` and `total` with [`PATCH /invoices/:invoiceId`](#patch-/invoices/invoiceid), and book it again.
+
+**In the app.** When you create or edit a document in another currency and pick a DTE type, the form asks for **Total en pesos**: the total of the tax document, as the SII registered it. **Crear** stays disabled until you state it. The quick DTE type editor on a document in another currency with no DTE points you to **Editar documento** to state the pesos. A document whose DTE was stated in another currency before this rule can't be corrected in the form, and **Editar documento** says so. Restate its DTE in pesos with [`PUT /invoices/:invoiceId/dte`](#put-/invoices/invoiceid/dte) while the Invoice is unbooked.
+
 ## Expected settlement date
 
 Every Invoice, sale or purchase, can state when you expect it to settle: its **expected settlement date** (`expectedSettlementDate`). The app calls it **Cobro previsto** on a sale, **Pago previsto** on a purchase, and **Fecha prevista** where both directions show together, such as the audit trail.
@@ -642,8 +657,8 @@ Attach or replace the DTE behind an Invoice. The body states the whole tax docum
 | `receiverName` | string or null | Yes | Receiver name as printed. |
 | `issueDate` | string | Yes | `YYYY-MM-DD`. |
 | `taxPeriod` | string or null | Yes | The F29 / IVA month, `YYYY-MM`. Null when not yet known; it never defaults to the issue month. |
-| `currency` | string | Yes | ISO 4217 code. |
-| `total` | integer | Yes | Gross total printed on the DTE, minor units, zero or more. |
+| `currency` | string | Yes | Always `CLP`: the SII registers every DTE in pesos. Any other value is answered `400`. On an Invoice in another currency, such as an [export document](#export-documents), the Invoice keeps its own currency and the DTE states the pesos. |
+| `total` | integer | Yes | Gross total printed on the DTE, in pesos, minor units, zero or more. On an Invoice in another currency, the pesos the SII registered, not the Invoice's total. |
 | `netAmount` | integer or null | No | Net base, minor units. Omit or null when the DTE states none. |
 | `exemptAmount` | integer or null | No | Exempt part of the base, minor units. |
 | `taxAmount` | integer or null | No | Tax amount, minor units. The whole IVA, including any part the buyer withholds. |
@@ -799,6 +814,8 @@ A booking line in another currency states its currency and its amount, and Sintr
 4. **Balance.** The entry must balance once every line is valued. Check that with a [dry run](#dry-run) before you write.
 
 On an Invoice in another currency, the Control Line is in the Invoice's currency, for its total. The other lines can be domestic, or foreign in any currency. A Deferral takes the functional amount its line was valued at. An accrued line is always stated in the functional currency; see [Accrue a line when you book](#accrue-a-line-when-you-book).
+
+**With a DTE in pesos.** When an Invoice in another currency has a DTE in the functional currency, such as an [export document](#export-documents), its Control Line takes the DTE's `total` as its functional amount. Its rate is the one that amount implies per unit of the Invoice's currency (`dte.total / invoice.total`), with `transactionFxRateOrigin: "stated"` and no `transactionFxRateDate`. You need no override and no reason. For example, a USD 520.00 export Invoice whose DTE registers CLP 509,538 books its Control Line at CLP 509,538, a rate of 979.88. An `overrideFxRate` you send on the Control Line still decides it. A DTE whose `total` is `0` implies no rate, so the Control Line takes the published rate of the entry date. Value the other lines from the DTE's pesos so the entry balances; a [dry run](#dry-run) shows the Control Line's value.
 
 When the valued lines don't balance, the booking is refused with `409` and `LEDGER_ENTRY_UNBALANCED_AFTER_VALUATION_ERROR`. Its `valuedLines` lists every line as Sintropix valued it, so you can size the domestic lines. A booking whose lines are all domestic and don't balance still answers `400`.
 
