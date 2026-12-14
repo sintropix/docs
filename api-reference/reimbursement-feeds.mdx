@@ -6,7 +6,7 @@ description: "Route one Provider Account of an expense tool, such as an Xpendit 
 
 A **Reimbursement Feed** routes one **Provider Account** of an expense tool to the [Reimbursements](/api-reference/reimbursements) of one Entity. A Provider Account is one account inside the external account of an [Integration](/api-reference/integrations). Today only [Xpendit](/api-reference/integrations#xpendit) feeds Reimbursements, and its Provider Accounts are the Subsidiaries of the enterprise.
 
-Each sync reads every expense of the Subsidiary created from the Feed's **Link Date** on, and decides what to do with each one against its Reimbursement:
+Each sync takes every expense of the Subsidiary that Xpendit last approved on or after the Feed's **Link Date**, plus every expense the Feed already landed, and decides what to do with each one against its Reimbursement. See [Which expenses the Link Date takes](#which-expenses-the-link-date-takes).
 
 - An expense the tool approved lands as an approved Reimbursement, which books itself when no [review flag](/api-reference/reimbursements#review-flags) stands.
 - A Reimbursement still in review takes the changes the tool made since the last sync. A change a person made in Sintropix stands until the tool changes that same field.
@@ -43,7 +43,7 @@ Every route on this page returns Feeds in this shape.
 | `organizationId` | uuid | The Organization of the Entity and the Integration. |
 | `integrationId` | uuid | The Integration the Feed reads through. |
 | `providerAccountId` | string | The Provider Account the Feed reads, such as the id of an Xpendit Subsidiary. |
-| `feedStartDate` | string (`YYYY-MM-DD`) | The Link Date: the Feed reads the expenses created on this day or later, on the tool's calendar. |
+| `feedStartDate` | string (`YYYY-MM-DD`) | The Link Date, on the tool's calendar: the Feed takes the expenses the tool last approved on this day or later. See [Which expenses the Link Date takes](#which-expenses-the-link-date-takes). |
 | `lastSyncedAt` | ISO 8601 timestamp \| null | When the Feed last completed a successful sync. `null` until the first success. |
 | `lastSyncRun` | sync run object \| null | The most recent sync, whatever its outcome. `null` until the first sync settles. |
 | `createdAt`, `updatedAt` | ISO 8601 timestamp | Row timestamps. |
@@ -54,7 +54,7 @@ Every route on this page returns Feeds in this shape.
 | --- | --- | --- |
 | `id` | uuid | Run id. |
 | `entityId`, `integrationId`, `reimbursementFeedId` | uuid | What the run belonged to. |
-| `feedStartDate` | string (`YYYY-MM-DD`) | The Link Date the run read from. |
+| `feedStartDate` | string (`YYYY-MM-DD`) | The Link Date the run applied. |
 | `sweptTo` | string (`YYYY-MM-DD`) | The day the run ran, on the tool's calendar. For Xpendit, Santiago's. |
 | `landedCount` | integer | Expenses that landed as new Reimbursements. |
 | `updatedCount` | integer | Reimbursements in review that the run updated or excluded, and Reimbursements it brought back from its own exclusion. |
@@ -80,7 +80,7 @@ Route a Provider Account to the Reimbursements of the Entity.
 | `id` | uuid | Yes | Client-generated id. Retrying the same `POST` with the same id answers `409` with `REIMBURSEMENT_FEED_ALREADY_EXISTS_ERROR` instead of creating a duplicate. |
 | `integrationId` | uuid | Yes | The Integration to read through: any Integration of the Entity's Organization whose `feedsReimbursements` is `true`. Another Organization's answers `404` with `INTEGRATION_NOT_FOUND_ERROR`. |
 | `providerAccountId` | string | Yes | The id of the Provider Account to read, from [`GET /integrations/:integrationId/provider-accounts`](/api-reference/integrations#get-/integrations/integrationid/provider-accounts). |
-| `feedStartDate` | string (`YYYY-MM-DD`) | Yes | The Link Date: the earliest creation day of the expenses to read. |
+| `feedStartDate` | string (`YYYY-MM-DD`) | Yes | The Link Date: the earliest day of the tool's last approval of the expenses to take. See [Which expenses the Link Date takes](#which-expenses-the-link-date-takes). |
 
 The body takes no other field.
 
@@ -177,7 +177,27 @@ Disconnecting the Integration with [`DELETE /integrations/:integrationId`](/api-
 
 ## What a sync does with each expense
 
-A sync reads every expense of the Provider Account created from the Link Date to the day it runs, oldest first. Each expense is one of three kinds:
+A sync reads every expense of the Provider Account created up to the day it runs, oldest first, and keeps the ones its Link Date takes.
+
+### Which expenses the Link Date takes
+
+The Link Date takes an expense by the day it books on: the day of the tool's last approval, on the tool's calendar. The day the expense was created doesn't matter.
+
+| The expense | Taken by the sync |
+| --- | --- |
+| Last approved on or after the Link Date, whenever it was created | Yes |
+| Last approved before the Link Date | No. It stays with the books that held it then. |
+| Never approved, created on or after the Link Date | Yes |
+| Never approved, created before the Link Date | No |
+| Already landed by the Feed | Yes, whatever its dates. So the Feed still sees a withdrawal when the tool clears the expense's approvals. |
+
+An expense the Link Date doesn't take isn't listed in the run report, not even as ignored.
+
+For example, with a 1 October Link Date, an expense created on 20 September and approved on 3 October lands, dated 3 October. An expense created and approved on 20 September stays out.
+
+### Kinds of expense
+
+Each expense the sync takes is one of three kinds:
 
 | The tool's expense | For Xpendit |
 | --- | --- |
@@ -225,7 +245,7 @@ The Reimbursement books like any other: see [What booking posts](/api-reference/
 
 A landed Reimbursement is dated by the day Xpendit last approved the expense, not by the date on its receipt. That day is its `expenseDate`, and its booking entry is dated on it. Xpendit states each approval as an instant, and Sintropix reads the last one as a calendar day in Santiago, so an approval at 23:30 in Santiago belongs to that day.
 
-The Link Date filters expenses by the day they were created in Xpendit, and an expense is never approved before it's created. So a landed Reimbursement never books before the Link Date, even when its receipt is older. For example, a receipt dated 14 August that someone uploads on 3 October and that Xpendit approves on 6 October passes a 1 October Link Date and books on 6 October. Its Additional Information keeps `Xpendit fecha del gasto` as `2025-08-14`.
+The Link Date takes an expense by this same day, so a landed Reimbursement never books before the Link Date, even when its receipt is older. For example, a receipt dated 14 August that someone uploads on 3 October and that Xpendit approves on 6 October passes a 1 October Link Date and books on 6 October. Its Additional Information keeps `Xpendit fecha del gasto` as `2025-08-14`.
 
 ### Changes to a Reimbursement in review
 
@@ -313,7 +333,7 @@ Each entry in `report.ignored[]` is `{ expenseId, expenseNumber, reason }`, wher
 | `inactive` | The expense is deactivated in the tool. |
 | `landed_elsewhere` | The expense already landed as a Reimbursement of another Entity. |
 
-Each sync reads its whole range again, so an ignored expense lands on a later sync once its reason no longer holds, for example once Xpendit approves it.
+Each sync reads every expense again, so an ignored expense lands on a later sync once its reason no longer holds, for example once Xpendit approves it.
 
 ### Rejected expenses
 
