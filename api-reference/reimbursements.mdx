@@ -35,7 +35,7 @@ In **Rendiciones**, the toolbar works as in **Compras** and **Ventas**. **Buscar
 - **Target Invoice.** The supplier's payable Invoice that an `invoice` Reimbursement settles. See [Linking the supplier's Invoice](#linking-the-suppliers-invoice).
 - **Reimbursement Category.** What the expense was spent on, such as "Alimentación" or "Movilización". Each Entity names its own categories, and each one can carry an expense account. See [Reimbursement Categories](#reimbursement-categories).
 - **Expense account.** The account a `receipt` debits: the Reimbursement's own `expenseAccountId`, or else its category's account. It must be an account of type `cost_of_goods_sold`, `operating_expense`, or `other_expense`.
-- **Number.** Each Reimbursement takes the next number of its Entity when you create it: 1, 2, 3, and so on. Numbers never repeat within an Entity, not even the number of a deleted Reimbursement.
+- **Number.** Each Reimbursement takes the next number of its Entity when you create it: 1, 2, 3, and so on. A Reimbursement that a [Reimbursement Feed](/api-reference/reimbursement-feeds#numbers-of-landed-reimbursements) lands takes the tool's own number for the expense instead, such as Xpendit's expense number, and the Entity's numbering never falls below it. Numbers never repeat within an Entity, not even the number of a deleted Reimbursement.
 - **Approver.** The one User of the Organization who approves and rejects the Reimbursements of all its Entities. It must be a member with the `client` Role: someone of the client's own team, never Sintropix staff or a `viewer`. The Approver role ends when the User's Membership ends.
 - **Superadmin.** A Sintropix Superadmin can also approve and reject any pending Reimbursement of an Organization where they hold a `staff` or `client` Membership, beside the Approver and also when the Organization has no Approver. Only from a signed-in session: their API keys and connected apps decide only if the Superadmin is the Approver.
 
@@ -166,11 +166,20 @@ While the setting names an account, the account keeps its sub-type: a change is 
 
 <AppLink url="https://app.sintropix.com/{entityId}/settings/reimbursements" note="Configuración → Rendiciones: Aprobador, Cuenta por pagar, Proveedores por pagar, and IVA crédito fiscal in the page header, and the categories below. Each pick saves at once." />
 
+### Entities with a Reimbursement Feed
+
+An Entity with a [Reimbursement Feed](/api-reference/reimbursement-feeds) takes no Reimbursement created by hand, from any caller: the app, the API, Erwin, or a Superadmin. Its Reimbursements come only from the expense tool. Record the expense in the tool, and it arrives with the next sync, under the tool's number.
+
+- [`POST /reimbursements`](#post-/reimbursements) answers `409` with `REIMBURSEMENT_ENTITY_FED_ERROR`, with `params.entityId`. This includes a body with `approved: true`.
+- In the app, **Nueva rendición** is locked on that Entity. Its tooltip says where the Reimbursements come from, such as «Las rendiciones de Acme SpA llegan desde Xpendit. Regístrala en Xpendit y llegará en la próxima sincronización.»
+
+Once you [stop the Feed](/api-reference/reimbursement-feeds#delete-/reimbursement-feeds/reimbursementfeedid), you can create Reimbursements by hand again. The next one takes the number after the highest one the tool gave.
+
 ## Report a rendition to Erwin
 
 A person can also report an expense to Erwin, for example in a Slack channel bound through an [Agent Channel](/api-reference/agent-channels): *"pagué un almuerzo con cliente con mi tarjeta, ¿me lo devuelven?"*. Erwin creates it as a pending Reimbursement, and the Approver approves or rejects it like any other. Erwin never approves or rejects it himself.
 
-1. **Erwin checks the setup.** When the Entity has no [Rendición por pagar account](#before-you-create-reimbursements) or the Organization has no Approver, Erwin creates nothing. He tells you that Rendiciones isn't set up yet, and that someone who keeps the books sets it in **Configuración → Rendiciones**.
+1. **Erwin checks the setup.** When the Entity has no [Rendición por pagar account](#before-you-create-reimbursements) or the Organization has no Approver, Erwin creates nothing. He tells you that Rendiciones isn't set up yet, and that someone who keeps the books sets it in **Configuración → Rendiciones**. When an expense tool, such as Xpendit, feeds the Entity's Reimbursements, he creates nothing either: he tells you to record the expense in that tool, and it arrives with the next sync. See [Entities with a Reimbursement Feed](#entities-with-a-reimbursement-feed).
 2. **He gets the facts.** Erwin asks for a proof if you sent none: a photo, a receipt, or a screenshot. He reads the date, the merchant, and the amount from it, and asks only for what it doesn't show. The amount is what the Entity pays back, in its functional currency. When the proof is in another currency, he asks what was charged to you in the functional currency, as your card statement shows it, and keeps the proof's own currency and amount as `receiptCurrency` and `receiptAmount`.
 3. **He picks the Receipt Kind.** It's `invoice` when the proof is the supplier's tax document issued to the Entity, such as a factura electrónica to its RUT, and `receipt` otherwise, including when there's no document. For an `invoice`, he records the supplier's tax ID and the document number, so the supplier's Invoice links itself.
 4. **He creates the Reimbursement.** The person who paid is its Partner, never the merchant. Erwin creates the Partner when there's none. The `memo` holds what the expense was and the other facts the Approver needs, such as the payment method.
@@ -197,7 +206,7 @@ A `viewer` who writes receives `403` with `PERMISSION_DENIED_ERROR`. Anyone else
 | --- | --- | --- |
 | `id` | uuid | Reimbursement id. You choose it on create. |
 | `entityId` | uuid | Owning Entity. |
-| `number` | integer | The Reimbursement's number in its Entity, from 1. |
+| `number` | integer | The Reimbursement's number in its Entity, from 1. On a Reimbursement a Feed landed, the tool's number for the expense. |
 | `status` | enum | `pending_approval`, `needs_review`, `booked`, `rejected`, or `excluded`. See [Statuses](#statuses). |
 | `reviewFlags` | array of enum | Why a `needs_review` Reimbursement can't book yet. Empty in every other status. See [Review flags](#review-flags). |
 | `partnerId` | uuid | The person who paid the expense. |
@@ -235,7 +244,7 @@ A `viewer` who writes receives `403` with `PERMISSION_DENIED_ERROR`. Anyone else
 
 `POST /api/entities/:entityId/reimbursements`
 
-Create a Reimbursement. It starts as `pending_approval`, with the next `number` of its Entity, unless you send `approved: true`.
+Create a Reimbursement. It starts as `pending_approval`, with the next `number` of its Entity, unless you send `approved: true`. An Entity with a Reimbursement Feed answers `409` with `REIMBURSEMENT_ENTITY_FED_ERROR`. See [Entities with a Reimbursement Feed](#entities-with-a-reimbursement-feed).
 
 **Body**
 
@@ -696,7 +705,7 @@ curl -X PUT "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/reimbu
 | `400` | Validation error (including a receipt currency without its amount), an invalid cursor, an unknown currency, an ineligible expense account, Target Invoice, setting account, or Approver, or missing `x-audit-actor` on a key-authenticated mutation. |
 | `403` | Your Role can't write (`PERMISSION_DENIED_ERROR`), or you aren't the Approver or a Superadmin's session (`REIMBURSEMENT_NOT_APPROVER_ERROR`). |
 | `404` | Entity, Organization, Reimbursement, Reimbursement Category, or Partner not found. |
-| `409` | The `id` already exists, a category name is taken, the category to delete is in use, the act doesn't fit the status, a flag keeps it from booking, the Organization has no Approver and the caller isn't a Superadmin's session, the Entity has no setting, the Partner was merged, or there's no Feed Divergence to dismiss. |
+| `409` | The `id` already exists, a category name is taken, the category to delete is in use, the act doesn't fit the status, a flag keeps it from booking, the Organization has no Approver and the caller isn't a Superadmin's session, the Entity has no setting, the Partner was merged, there's no Feed Divergence to dismiss, or the Entity has a Reimbursement Feed. |
 | `422` | The Partner represents the Entity (`PARTNER_REPRESENTS_ENTITY_ERROR`). |
 
 ## Domain error codes
@@ -719,6 +728,8 @@ curl -X PUT "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/reimbu
 | `REIMBURSEMENT_CATEGORY_ALREADY_EXISTS_ERROR` | `409` | A category with this `id` already exists. When you retry a request, treat it as created. `params.reimbursementCategoryId`. |
 | `REIMBURSEMENT_CATEGORY_NAME_TAKEN_ERROR` | `409` | Another category of the Entity has this name. `params.name`. |
 | `REIMBURSEMENT_FEED_DIVERGENCE_NOT_FOUND_ERROR` | `409` | The Reimbursement holds no Feed Divergence to dismiss. `params.reimbursementId`. |
+| `REIMBURSEMENT_ENTITY_FED_ERROR` | `409` | A Reimbursement Feed lands the Entity's Reimbursements, so it takes none created by hand. Record the expense in the expense tool. `params.entityId`. |
+| `REIMBURSEMENT_NUMBER_TAKEN_ERROR` | `409` | Another Reimbursement of the Entity already holds this number. Seen in a Feed's [rejected expenses](/api-reference/reimbursement-feeds#rejected-expenses). `params.number`. |
 | `REIMBURSEMENT_CATEGORY_IN_USE_ERROR` | `409` | A Reimbursement names the category, so it can't be deleted. Rename it instead. `params.reimbursementCategoryId`. |
 | `PARTNER_NOT_FOUND_ERROR` | `404` | The `partnerId` names no Partner. `params.partnerId`. |
 | `PARTNER_MERGED_ERROR` | `409` | The Partner was merged into another one. Use `params.mergedIntoPartnerId`. |

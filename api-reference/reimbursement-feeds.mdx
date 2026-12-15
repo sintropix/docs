@@ -169,7 +169,7 @@ List the latest 20 runs of the Feed, newest first, whatever their outcome. In th
 
 `DELETE /api/entities/:entityId/reimbursement-feeds/:reimbursementFeedId`
 
-Stop the Feed. The Reimbursements and the categories it landed stay, and their `reimbursementFeedId` becomes `null`. In the app, click **Dejar de alimentar** on the Feed's line and confirm.
+Stop the Feed. The Reimbursements and the categories it landed stay, with their numbers, and their `reimbursementFeedId` becomes `null`. From then on, the Entity takes Reimbursements created by hand again, numbered after the highest number the tool gave. In the app, click **Dejar de alimentar** on the Feed's line and confirm.
 
 **Response** (`200`): the Reimbursement Feed object as it was before the delete.
 
@@ -228,6 +228,7 @@ Each landed Reimbursement gets these values:
 | Reimbursement field | Value |
 | --- | --- |
 | `id` | The expense's id at Xpendit. |
+| `number` | The expense's number at Xpendit. See [Numbers of landed Reimbursements](#numbers-of-landed-reimbursements). |
 | `partnerId` | The person who reported the expense. Sintropix finds or creates the Partner by the person's RUT, in any format. A person with no valid RUT is found or created by name. |
 | `expenseDate` | The day of Xpendit's last approval of the expense, on Santiago's calendar. The receipt's own date goes to the Additional Information. See [Date of a landed Reimbursement](#date-of-a-landed-reimbursement). |
 | `currency`, `amount` | The Subsidiary's currency and the amount the Subsidiary pays back in it. It can be any currency Sintropix knows. |
@@ -239,7 +240,16 @@ Each landed Reimbursement gets these values:
 | `reimbursementFeedId` | The Feed that landed it. |
 | `feedReportedFacts` | What the tool reported. See [Changes to a Reimbursement in review](#changes-to-a-reimbursement-in-review). |
 
-The Reimbursement books like any other: see [What booking posts](/api-reference/reimbursements#what-booking-posts). An `invoice` Reimbursement books once the supplier's Invoice of that tax id and document number is in the books and booked. It carries what Xpendit states of the expense as Additional Information: the expense number, the date of the receipt (`Xpendit fecha del gasto`), the merchant and its RUT, the document number, the document type, the amount paid, the fund, the cost center, and the category.
+The Reimbursement books like any other: see [What booking posts](/api-reference/reimbursements#what-booking-posts). An `invoice` Reimbursement books once the supplier's Invoice of that tax id and document number is in the books and booked. It carries what Xpendit states of the expense as Additional Information: the date of the receipt (`Xpendit fecha del gasto`), the merchant and its RUT, the document number, the document type, the amount paid, the fund, the cost center, and the category.
+
+#### Numbers of landed Reimbursements
+
+A landed Reimbursement takes the tool's own number for the expense as its `number`, so it reads the same in Sintropix and in Xpendit: in **Rendiciones**, in payments, and in bank payment files. The Entity's numbering never falls below a number the tool gave.
+
+- An expense the tool gives no number is rejected with `number_missing`.
+- An expense whose number another Reimbursement of the Entity already holds is rejected with `reimbursement_refused` and `REIMBURSEMENT_NUMBER_TAKEN_ERROR`.
+
+While the Feed runs, the Entity takes no Reimbursement created by hand. See [Entities with a Reimbursement Feed](/api-reference/reimbursements#entities-with-a-reimbursement-feed). After you [stop the Feed](#delete-/reimbursement-feeds/reimbursementfeedid), the next Reimbursement you create takes the number after the highest one the tool gave.
 
 #### Date of a landed Reimbursement
 
@@ -345,7 +355,8 @@ Each entry in `report.rejected[]` is `{ expenseId, expenseNumber, reason, detail
 | `approval_undated` | The tool states the expense as approved but names no date for its approval, so Sintropix has no date to book it on. | None |
 | `amount_off_scale` | An amount of the expense doesn't fit the decimals of its currency. | The amount |
 | `currency_unknown` | Sintropix doesn't know the expense's currency. | The currency |
-| `reimbursement_refused` | The Reimbursement refused the change in its current state. | The error code |
+| `number_missing` | The tool gives the expense no number. | None |
+| `reimbursement_refused` | The Reimbursement refused the expense or the change, for example `REIMBURSEMENT_NUMBER_TAKEN_ERROR` when another Reimbursement of the Entity already holds the expense's number. In the app, **Historial de sincronizaciones** shows that case as «Otra rendición de la entidad ya tiene este número». | The error code |
 
 A rejected expense writes nothing, so a later sync tries it again.
 
