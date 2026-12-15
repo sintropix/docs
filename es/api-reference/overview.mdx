@@ -203,7 +203,7 @@ Cada clave de API está limitada a **25.000 solicitudes por hora** en una ventan
 
 Los inicios de sesión con contraseña también tienen un límite por correo, sin importar desde qué direcciones IP lleguen. Después de 10 intentos con el mismo correo dentro de los 15 minutos siguientes al primero, el siguiente inicio de sesión responde `429` con `SIGN_IN_THROTTLED_ERROR` hasta que terminen esos 15 minutos. El encabezado `X-Retry-After` indica los segundos que faltan. Un inicio de sesión con la contraseña correcta reinicia el conteo. Un correo sin cuenta en Sintropix tiene el mismo límite, así que la respuesta no revela si la cuenta existe.
 
-Un Usuario recibe como máximo 3 correos para restablecer la contraseña por hora. Una solicitud que supera ese límite responde lo mismo que cualquier otra, y no se envía ningún correo.
+El correo para restablecer la contraseña solo se envía a un Usuario que usa una aplicación de autenticación. Un Usuario que recibe su código de inicio de sesión por correo, o que aún no activó la verificación en dos pasos, no recibe ningún correo: el equipo de Sintropix le envía un enlace nuevo. Un Usuario recibe como máximo 3 correos para restablecer la contraseña por hora. Una solicitud que no envía correo, por cualquiera de esos motivos o porque la dirección no existe, responde lo mismo que cualquier otra.
 
 ## Estado del servicio
 
