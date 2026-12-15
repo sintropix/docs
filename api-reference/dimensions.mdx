@@ -49,6 +49,17 @@ In the app, each line of the new-entry form carries its own Dimension Values. Th
 
 Because each line keeps its own values, one account can repeat on several lines with a different cost center on each, for example a payroll entry split across departments. When you [make a copy](/core-concepts) of an entry or reschedule a Scheduled Entry, every line opens with the values it had.
 
+## Tag lines when you classify a Bank Movement
+
+In the app, you can give a [Bank Movement](/api-reference/bank-movements) a cost center when you book it with **Clasificar** instead of matching it. Each split carries its own Dimension Values, which become the `dimensionValueIds` of its line in [`POST /movements/:movementId/book`](/api-reference/bank-movements#post-/movements/movementid/book).
+
+- **Pick values.** Pick the split's account in **Clasificar en**. When the account is a Result Account, the split shows one picker per Dimension, such as **Centro de costo**. Each split has its own pickers, so you can split one Movement across several cost centers.
+- **Result Accounts only.** A split on a balance sheet account shows no pickers and books with no values, even if it had values before you changed its account.
+- **No defaults.** Every picker starts empty. A split you leave empty books untagged.
+- **Required Dimensions aren't checked here.** The booking of a Bank Movement is exempt from [Required Dimensions](#required-dimensions), so **Conciliar** doesn't ask for a required value. Add it afterwards from the receipt or the Entry page.
+
+After you book, the receipt under **Conciliado con** lists each line booked straight to an account with its values. On a Result Account line, change a value right there: it [retags the line](/api-reference/ledger-entries#put-/api/entities/entityid/ledger/lines/lineid/dimension-values), with the same rules as on the Entry page. You can't remove a value its account requires. An entry dated on or before the lock date can still be retagged. On a reversed entry, or once you unbook the Movement, the values show locked.
+
 ## Required Dimensions
 
 A result Group Account of the Organization's group chart can [require Dimensions](/api-reference/chart-of-accounts#required-dimensions). Then every line on a Ledger Account that maps to it must carry a value of each required Dimension, in every Entity of the Organization. Use it when an account must always be split, for example a cost center on every expense line.
@@ -82,7 +93,7 @@ Sintropix doesn't check these lines:
 - Lines that Sintropix builds: the Releases of a Deferral or an Accrual, Reversals, depreciation, the booking of a Bank Movement, and the booking of a Scheduled Entry.
 - A [Reclassify](/api-reference/ledger-entries#patch-/api/entities/entityid/ledger/lines/lineid/account) that moves a line to another account.
 
-In the app, the Dimension picker marks a required Dimension with a red asterisk in the entry form, the entry detail, and the Invoice's classification and accounting table. A refusal shows "Elige un valor de {Dimensión}: la cuenta lo exige." In the entry form, the refusal also marks each line that lacks a value, as described in [Tag lines in the entry form](#tag-lines-in-the-entry-form). A [Reimbursement](/api-reference/reimbursements)'s booking carries no Dimension Value. So [booking a Reimbursement](/api-reference/reimbursements#post-/reimbursements/reimbursementid/book) to an expense account that requires one is refused with `DIMENSION_VALUE_REQUIRED_ERROR`, and one that would book itself on approval stays in **Por revisar**. Give it another expense account, then book it.
+In the app, the Dimension picker marks a required Dimension with a red asterisk in the entry form, the entry detail, the receipt of a booked Bank Movement, and the Invoice's classification and accounting table. A refusal shows "Elige un valor de {Dimensión}: la cuenta lo exige." In the entry form, the refusal also marks each line that lacks a value, as described in [Tag lines in the entry form](#tag-lines-in-the-entry-form). A [Reimbursement](/api-reference/reimbursements)'s booking carries no Dimension Value. So [booking a Reimbursement](/api-reference/reimbursements#post-/reimbursements/reimbursementid/book) to an expense account that requires one is refused with `DIMENSION_VALUE_REQUIRED_ERROR`, and one that would book itself on approval stays in **Por revisar**. Give it another expense account, then book it.
 
 The routes on this page live under the Organization, not under an Entity. Read the `organizationId` from the [Entity](/api-reference/entities#response-shape). The routes need the `books` permission in the Organization: `books` read for `GET`, `books` write for the other methods. An API key scoped to listed Entities can call them for the Organizations of its Entities. Any other Organization, or one where you hold no Membership, answers `404` with `ORGANIZATION_NOT_FOUND_ERROR`.
 
