@@ -227,7 +227,7 @@ Each API key is rate-limited to **25,000 requests per hour** on a sliding window
 
 Password sign-ins are also limited per email, whichever IP addresses send them. After 10 attempts for the same email within 15 minutes of the first one, the next sign-in answers `429` with `SIGN_IN_THROTTLED_ERROR` until those 15 minutes end. The `X-Retry-After` header carries the seconds left. A sign-in with the right password starts the count again. An email with no Sintropix account is limited the same way, so the answer doesn't reveal whether an account exists.
 
-A User gets at most 3 password reset emails an hour. A reset request past that limit answers the same as any other, and no email is sent.
+A password reset email goes only to a User who uses an authenticator app. A User who gets their sign-in code by email, or who hasn't set up two-step verification, gets no email, and a Superadmin sends them a link with [`POST /onboarding/users/:userId/set-password-link`](/api-reference/onboarding#post-/onboarding/users/userid/set-password-link). A User gets at most 3 password reset emails an hour. A reset request that sends no email, for either reason or for an unknown address, answers the same as any other.
 
 ## Service Status
 
