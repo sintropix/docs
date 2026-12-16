@@ -416,9 +416,18 @@ Every download reads the batch again first. If it was reopened in the meantime, 
 
 Pay the orders a file leaves out through another channel, such as your bank's portal.
 
+### One transfer per account
+
+Every bank file pays each payee's account once, for the sum of its orders. The orders that share a currency, a payee RUT, a bank code, and an account number become one transfer. The transfers keep the batch's order, by each account's first order. For example, three invoices to one supplier for CLP 102.447, 190.692, and 112.589 become one transfer of CLP 405.728.
+
+- A payee with two accounts gets one transfer to each.
+- Orders in different currencies are never added together. The bank files carry only `CLP` anyway.
+- The batch itself doesn't change: it keeps one Payment Order per document, and each document is paid by its own order.
+- The movements spreadsheet still lists one row per order.
+
 ### BCI file
 
-Each order in `CLP` fills one row of the BCI file:
+Each account the file pays fills one row of the BCI file, for the sum of its orders in `CLP` (see [One transfer per account](#one-transfer-per-account)):
 
 | BCI column | Value |
 | --- | --- |
@@ -426,17 +435,17 @@ Each order in `CLP` fills one row of the BCI file:
 | Nº Cuenta de Destino, Banco Destino | The payee's Bank Details: account number and three-digit CMF bank code. For a transfer order, the destination account's `accountNumber` and `bankCode`. |
 | Rut Beneficiario, Dig. Verif. | The payee's RUT, split into body and check digit. For a transfer order, the Entity's RUT. |
 | Nombre Beneficiario | The payee's name, cut to 30 characters: the Partner's, or the Entity's for a transfer order. |
-| Monto Transferencia | The amount, in whole pesos. |
-| Nro.Factura Boleta | The SII folio of the DTE behind the Invoice, as a number. Empty when no DTE backs the Invoice, even when it has a document number such as `INV-2041`, because BCI reads this column as an SII folio. Empty for a Reimbursement's order and a manual order. |
+| Monto Transferencia | The sum of the row's orders, in whole pesos. |
+| Nro.Factura Boleta | For a row of one order, the SII folio of the DTE behind the Invoice, as a number. Empty on a row of several orders, because the column holds one folio: the documents are named in **Mensaje Destinatario** instead. Empty when no DTE backs the Invoice, even when it has a document number such as `INV-2041`, because BCI reads this column as an SII folio. Empty for a Reimbursement's order and a manual order. |
 | Nº Orden de Compra | Empty. |
-| Tipo de Pago | `PRV` for a boleta de honorarios (BHE or BTE), `OTR` otherwise. |
-| Mensaje Destinatario | The order's memo. Without one, the SII type and number of the document, for example `Factura Electrónica 10819`, or `Factura` and the number when no DTE backs the Invoice. A Reimbursement's order reads `Rendición` and its number, for example `Rendición 42`. Empty for a manual order with no memo. |
+| Tipo de Pago | `PRV` when every order on the row pays a boleta de honorarios (BHE or BTE), `OTR` otherwise. |
+| Mensaje Destinatario | Each order's message, once, separated by commas. An order's message is its memo. Without one, the SII type and number of the document, for example `Factura Electrónica 10819`, or `Factura` and the number when no DTE backs the Invoice. A Reimbursement's order reads `Rendición` and its number, for example `Rendición 42`. Empty when no order on the row has a message. |
 | Email Destinatario | The notification email of the payee's Bank Details. |
 | Cuenta Destino inscrita como | `Cuenta` followed by the payee's name, cut to 25 characters. |
 
 ### Global66 file
 
-Each qualifying order fills one row of the **Cuenta Bancaria** sheet of Global66's template, from row 5. The template keeps its macros, validations, and other sheets. Its **¿Válido?** column checks each row when you run the template's macro, before you upload it.
+Each account the file pays fills one row of the **Cuenta Bancaria** sheet of Global66's template, from row 5, for the sum of its qualifying orders (see [One transfer per account](#one-transfer-per-account)). Global66 keeps only the first row for a beneficiary, so a payee never gets more than one row. The template keeps its macros, validations, and other sheets. Its **¿Válido?** column checks each row when you run the template's macro, before you upload it.
 
 | Global66 column | Value |
 | --- | --- |
@@ -450,13 +459,13 @@ Each qualifying order fills one row of the **Cuenta Bancaria** sheet of Global66
 | Número de Cuenta Bancaria | The account number of the payee's Bank Details. |
 | Banco | The payee's bank, by Global66's own name and id, for example `16 - Banco de Chile`. |
 | Modalidad Origen o Destino | `Destino`: the payee receives the exact amount, and Global66 charges its cost on top. |
-| Monto | The amount, in whole pesos. |
+| Monto | The sum of the row's orders, in whole pesos. |
 
 Global66 takes transfers to these banks, named by their CMF code: Banco de Chile (`001`), Banco Internacional (`009`), BancoEstado (`012`), Scotiabank (`014`), BCI / MACHBANK (`016`), Banco Bice (`028`), HSBC (`031`), Santander (`037`), Itaú (`039`), JP Morgan (`041`), Banco Security (`049`), Banco Falabella (`051`), Banco Ripley (`053`), Banco Consorcio (`055`), Tanner (`062`), Coopeuch / Dale (`672`), Prepago Los Héroes (`729`), Prepago Tenpo (`730`), TAPP Caja Los Andes (`732`), Copec Pay (`741`), Prex (`743`), Fintual (`746`), Fintoc (`764`), and Mercado Pago (`875`). An order to any other bank is left out of the file. Global66 itself isn't on the list, so a transfer order into the Entity's own Global66 account is left out of Global66's file: pay it from another bank, such as BCI.
 
 ### Banco Estado file
 
-Banco Estado's file is plain text: one line per record, nine columns separated by a TAB, and each line ends with CRLF. It holds a **DET** line for each payee, with the sum of the payee's orders, followed by one **SUBDET** line for each of those orders. A payee is a Partner, or, for [transfer orders](#transfers-to-an-own-bank-account), the destination Bank Account.
+Banco Estado's file is plain text: one line per record, nine columns separated by a TAB, and each line ends with CRLF. It holds a **DET** line for each payee's account, with the sum of its orders, followed by one **SUBDET** line for each of those orders (see [One transfer per account](#one-transfer-per-account)). For [transfer orders](#transfers-to-an-own-bank-account), the account is the destination Bank Account.
 
 The file carries an order when all of these hold:
 
@@ -477,7 +486,7 @@ Each **DET** line:
 | 6 | The payment method: `01` for a checking account (`checking`), `02` for a savings account (`savings`), and for a sight account (`sight`), `22` at Banco Estado or `01` at another bank. A sight account at Banco Estado whose number is the payee's RUT, with or without its check digit, is a CuentaRUT and takes `30`. |
 | 7 | The account number, with no dots, dashes, or spaces, and each letter as `0`. For a CuentaRUT, the RUT body. |
 | 8 | SECTOR FIN: `64` (company) when the payee's RUT body is 50.000.000 or more, `26` (person) otherwise. |
-| 9 | The sum of the payee's orders, in whole pesos. |
+| 9 | The sum of the account's orders, in whole pesos. |
 
 Each **SUBDET** line fills the first five columns and leaves the other four empty:
 
@@ -491,7 +500,7 @@ Each **SUBDET** line fills the first five columns and leaves the other four empt
 
 ### Banco de Chile file
 
-Banco de Chile's file is an `.xlsx` workbook with one sheet, «Nómina de pagos masivos», as in the bank's Pagos Masivos template. Its first row is the template's header. Each order fills one row below it, so a payee with several orders gets several transfers. Every cell is text, so bank codes and account numbers keep their leading zeros.
+Banco de Chile's file is an `.xlsx` workbook with one sheet, «Nómina de pagos masivos», as in the bank's Pagos Masivos template. Its first row is the template's header. Each account the file pays fills one row below it, one transfer for the sum of its orders (see [One transfer per account](#one-transfer-per-account)). Every cell is text, so bank codes and account numbers keep their leading zeros.
 
 The file carries an order when all of these hold:
 
@@ -511,8 +520,8 @@ The payee's name and the description carry no accents and no ñ: each accented l
 | NOMBRE BENEFICIARIO | The payee's name, with no accents, cut to 60 characters: the Partner's, or the Entity's for a transfer order. |
 | CÓDIGO BANCO | The payee's three-digit CMF bank code. |
 | NÚMERO CUENTA | The account number, with only its letters and digits. For a CuentaRUT, a sight account at Banco Estado whose number is the payee's RUT, with or without its check digit, the RUT body. |
-| MONTO PAGO | The amount, in whole pesos. |
-| DESCRIPCIÓN PAGO | The order's memo. Without one, the SII type and number of the document, for example `Factura Electronica 10819`, or `Factura` and the number when no DTE backs the Invoice. A Reimbursement's order reads `Rendicion` and its number. With no accents, cut to 119 characters. Empty for a manual order with no memo. |
+| MONTO PAGO | The sum of the row's orders, in whole pesos. |
+| DESCRIPCIÓN PAGO | Each order's message, once, separated by commas, for example `Factura Electronica 380250, Factura Electronica 384384`. An order's message is its memo. Without one, the SII type and number of the document, or `Factura` and the number when no DTE backs the Invoice. A Reimbursement's order reads `Rendicion` and its number. With no accents, and up to 119 characters: the column lists as many whole messages as fit, so a folio is never cut. A first message longer than 119 characters is cut. Empty when no order on the row has a message. |
 | MAIL DE DESTINO PARA AVISO | The notification email of the payee's Bank Details. |
 | MENSAJE | Empty. |
 
