@@ -312,11 +312,30 @@ The DTE still names the Entity as its issuer and the vendor as its receiver, as 
 | --- | --- |
 | `46` | `payable` |
 | `56` or `61` whose reference is a `46` | `payable` |
+| `43` | `payable` |
+| `56` or `61` whose reference is a `43` | `payable` |
 | Any other type, including a `56` or `61` on a `33` | `receivable` |
 
 A provider can list the same 46 in both of its books, for example Bsale in its sales documents and in its purchase book. The sync lands it once, as a purchase. The other copy counts as ignored with the reason `direction_mismatch`.
 
 A sync never changes the direction of a document it already landed. A landed 46 keeps the direction it has, and later syncs count it as `skipped`.
+
+## Liquidaciones-factura
+
+A liquidación-factura (type `43`) settles sales that a mandatario, such as a comisionista, made in its own name on behalf of its mandante. The mandatario issues it to the mandante. It lists those sales, their IVA, and the mandatario's commission, and its total is what the mandatario owes the mandante.
+
+Like a 46, a 43 is issued by the party that owes it. A `dte` Feed that reads through `sii_mirror` or `bsale` lands it in both Entities:
+
+| Entity | Lands as | Partner |
+| --- | --- | --- |
+| The mandatario, which issues the 43 | `payable` Invoice | The mandante |
+| The mandante, which receives the 43 | `receivable` Invoice | The mandatario |
+
+The Invoice total is the total of the 43, net of the commission. The commission stays on the DTE as the SII states it, not as a second Invoice. Both parties file a 43 in their SII sales register. With `sii_mirror`, the sync takes the issuer from the RUT the register states for the liquidación-factura's issuer, not from the register the 43 is filed in. The mandante's purchase-register row of the same 43 holds only its commission, so the sync doesn't land it as a second document.
+
+The SII accepts a 43 with a negative total. Such a 43 lands as a `credit_note` Invoice with positive amounts. No other type lands this way. A nota de crédito (`61`) or nota de débito (`56`) on a 43 follows the 43's direction.
+
+Sintropix doesn't book a 43 on its own. To book it when it lands, give the Partner a [Booking Template](/api-reference/partners#booking-templates) with the revenue and intercompany accounts your Organization uses, or book it yourself or with Erwin.
 
 ## Export documents
 
