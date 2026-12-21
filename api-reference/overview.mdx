@@ -50,7 +50,7 @@ Data an Organization's Entities share lives under the Organization instead, such
 
 ## Access and roles
 
-Access to an Entity comes from an **Organization Membership**. An [Organization](/api-reference/organizations) groups the Entities a client runs as one business, and every Entity belongs to exactly one Organization. A Membership gives a User one Role in an Organization. That Role applies to every Entity of the Organization, including Entities added later.
+Access to an Entity comes from an **Organization Membership**. An [Organization](/api-reference/organizations) groups the Entities a client runs as one business, and every Entity belongs to exactly one Organization. A Membership gives a User one Role in an Organization, over the Entities its [Entity Scope](#entity-scope) reaches: every Entity of the Organization, including Entities added later, or only the Entities it lists.
 
 | Role | Read Entity data | Write Entity data | Sintropix work |
 | --- | --- | --- | --- |
@@ -65,6 +65,23 @@ Access to an Entity comes from an **Organization Membership**. An [Organization]
 - Reading the email of the Organization's [Gmail, Outlook, and Mailbox](/api-reference/integrations#read-email) accounts takes more than reading the books: `staff` and `client` can, `viewer` can't.
 - An Entity outside your Organizations returns `404`. An action your Role doesn't allow returns `403` with `PERMISSION_DENIED_ERROR`.
 - No Role is global. A User with no Membership in an Organization can't reach its Entities, whatever Role they hold elsewhere.
+
+### Entity Scope
+
+Every Membership states its **Entity Scope**, which sets the Entities of the Organization it reaches. A Superadmin sets it when granting the Membership and can change it later with the [Onboarding API](/api-reference/onboarding#patch-/onboarding/users/userid/memberships/organizationid). The Role doesn't depend on it.
+
+| Scope | Reaches |
+| --- | --- |
+| `all_entities` | Every Entity of the Organization, including Entities added later. This is the scope of every Membership unless a Superadmin lists its Entities. |
+| `listed_entities` | Only the Entities the Membership lists: at least one, all of the same Organization. An Entity added later isn't reached until it's listed. |
+
+A Member of listed Entities works with the books of their Entities and nothing else of the Organization, whatever their Role, even when the Membership lists every Entity:
+
+- **Their Entities.** They read the books of their Entities, and write them when their Role writes. Any other Entity of the Organization returns `404`, like an Entity of another Organization, and [`GET /api/entities`](/api-reference/entities) lists only their Entities.
+- **Organization routes.** Routes under `/api/organizations/{organizationId}/...` answer for their Entities alone. They see the data the Organization shares, such as [Partners](/api-reference/partners#organization-partners) and [Dimensions](/api-reference/dimensions#dimensions-belong-to-the-organization), with the balances and documents of their Entities. Filtering by an Entity they don't reach returns `404`.
+- **Chat and Notifications.** They read and write the Organization's general Chat messages and the ERP Threads about records of their Entities. Their [Notifications](/api-reference/notifications#members-of-listed-entities) show only those threads, plus the general messages.
+- **What they can't do.** [Tasks](/api-reference/tasks), [Intercompany Links](/api-reference/intercompany-links#access), [consolidated reports](/api-reference/consolidation#access), Integration content such as email, Sintropix work, and managing the Organization return `403` with `PERMISSION_DENIED_ERROR`. They can't tag Erwin in the Chat or call him in Slack, and no Task can be assigned to them.
+- **Their credentials.** Their [API keys](/guides/api-keys#key-scope), the [apps they connect](/guides/connected-apps), and Erwin in the app reach only their Entities.
 
 A **Superadmin** is a User Sintropix designates to manage access: Users, Organizations, Memberships, and Entities: creating them, setting their parent Entity, and moving them between Organizations. A Superadmin does this through the [Onboarding API](/api-reference/onboarding), the [Organizations API](/api-reference/organizations), and the [Entities API](/api-reference/entities). These routes accept only a signed-in browser session. A request with an API key or an OAuth access token gets `403` with `SUPERADMIN_SESSION_REQUIRED`, even a Superadmin's, and any other User gets `403` with `SUPERADMIN_REQUIRED`. Being a Superadmin opens no books: a Superadmin reaches an Entity only through a Membership, like everyone else.
 

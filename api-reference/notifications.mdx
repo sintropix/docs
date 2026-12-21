@@ -60,12 +60,14 @@ To mention a Member, write the token `<@userId>` in the `text` of a message you 
 When the message is saved, each User it mentions gets one `mention` Notification, even when the message names them more than once. These rules apply:
 
 - Mention only other Members of the Organization. You can't mention yourself.
+- In an ERP Thread about a record, mention only Members who reach the record's Entity. A [Member of listed Entities](/api-reference/overview#entity-scope) who doesn't list it can't be mentioned there.
 - A message that breaks a rule is refused with `422` and saves nothing, neither the message nor any Notification.
 
 | Status | `code` | `params` | When |
 | --- | --- | --- | --- |
 | `422` | `ERP_MESSAGE_MENTION_OF_SELF_ERROR` | `{}` | The message mentions its author. |
 | `422` | `ERP_MESSAGE_MENTION_OF_NON_MEMBER_ERROR` | `{ userId }` | The message mentions a User with no Membership in the Organization, for example someone removed after you read the Members. |
+| `422` | `ERP_MESSAGE_MENTION_OF_UNREACHED_MEMBER_ERROR` | `{ userId }` | The message is in an ERP Thread about a record, and mentions a Member whose Membership doesn't reach the record's Entity. |
 
 In the app, type `@` and pick a name, or type the name in full: `@erwin`, a Member's full name, or their first name. Case and accents don't matter. The typed name becomes the mention when a space or punctuation follows it, or when you send, as long as exactly one Member answers to it. A name that several Members share stays plain text.
 
@@ -90,7 +92,7 @@ The Participants of an ERP Thread are:
 - Everyone who has replied in it.
 - Everyone mentioned in any of its messages.
 
-Only current Members of the Organization count. These rules apply when a reply is sent:
+Only current Members of the Organization count, and in an ERP Thread about a record, only those who reach the record's Entity. These rules apply when a reply is sent:
 
 - The author of the reply gets no Notification.
 - A Participant the reply mentions gets only the `mention`, not a second Notification.
@@ -134,7 +136,7 @@ curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/chat/
 | Status | `code` | `params` | When |
 | --- | --- | --- | --- |
 | `400` | — | — | The message sends both a `parentMessageId` and a `record`. |
-| `404` | `ERP_MESSAGE_RECORD_NOT_FOUND_ERROR` | `{ kind, recordId }` | The record doesn't exist in that Entity, or the Entity isn't one of the Organization's. |
+| `404` | `ERP_MESSAGE_RECORD_NOT_FOUND_ERROR` | `{ kind, recordId }` | The record doesn't exist in that Entity, the Entity isn't one of the Organization's, or your Membership doesn't reach the Entity. |
 
 Deleting a record deletes its ERP Thread with it.
 
@@ -148,6 +150,15 @@ The Invoice and Bank Movement listings filter by `erpThread`: `with` keeps only 
 - **Overdue.** Just after midnight in Santiago (Chile) time, Sintropix sends a `task_overdue` Notification for each assigned Task whose due date has passed and that isn't `completed`. Each Task notifies once per due date. If you move the due date and the new one passes too, the assignee is notified again. A change of assignee doesn't send a new overdue Notification.
 
 In the **Bandeja**, a Task's row opens the Task beside the list. Deleting the Task deletes its Notifications.
+
+## Members of listed Entities
+
+A Member whose Membership lists its Entities (see [Entity Scope](/api-reference/overview#entity-scope)) uses the Chat and the **Bandeja** for those Entities alone, whatever their Role:
+
+- **Chat.** They read and write the Organization's general messages, the ones about no record, and the ERP Threads about records of their Entities. An ERP Thread about a record of another Entity returns `404` with `ERP_MESSAGE_NOT_FOUND_ERROR`, and writing about such a record returns `404` with `ERP_MESSAGE_RECORD_NOT_FOUND_ERROR`.
+- **Erwin.** They can't tag Erwin. A message whose `text` holds `<@erwin>` returns `403` with `ERP_MESSAGE_ERWIN_CALL_BY_LISTED_MEMBER_ERROR` and saves nothing. The app doesn't offer Erwin in their composer.
+- **Notifications.** The list, the unread count, and marking read or unread cover only the Notifications their Membership reaches now. When a Superadmin narrows a Membership, older Notifications about the other Entities disappear from the **Bandeja** at once, and marking one returns `404`.
+- **Tasks.** They aren't assigned Tasks, so they get no Task Notifications.
 
 ## The Notification object
 
@@ -347,5 +358,6 @@ Mark every unread Notification of yours in the Organization read. This is **Marc
 | `400` | Validation error, such as a `limit` outside 1 to 100. |
 | `401` | Unauthenticated. |
 | `404` | Notification not found, or no Membership in the Organization. |
-| `422` | A Chat message mentions its author or a non-Member. |
+| `403` | A Member of listed Entities tagged Erwin in a Chat message (`ERP_MESSAGE_ERWIN_CALL_BY_LISTED_MEMBER_ERROR`). |
+| `422` | A Chat message mentions its author, a non-Member, or, in an ERP Thread about a record, a Member who doesn't reach the record's Entity. |
 | `429` | Rate limit exceeded (25,000 requests per hour per API key). |

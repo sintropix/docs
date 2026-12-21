@@ -144,6 +144,8 @@ The Sintropix agent, Erwin, answers in the bound channel's threads. Mention him 
 
 He doesn't react to a message meant for another person, to people talking to each other, or to an open question he still has to think about.
 
+Erwin doesn't work for a [Member of listed Entities](/api-reference/overview#entity-scope) of the channel's Organization. When one mentions him, he answers that their access is limited to some companies and does nothing else. He also ignores their replies in threads he's in.
+
 Erwin reads the files you send in the thread, including in a Slack Connect channel shared with another company. The first time you mention him in a thread, he also gets the files of the thread's earlier messages, so you can share files first and ask him later, for example *"@Erwin carga esos invoices"*. You don't need to upload them again. Once he's in a thread, he also keeps the files of later messages that aren't meant for him, so you can ask him about them in a later message. If he can't keep one of those files, for example because it's too large, he doesn't post about it in the thread. He gets only files of that thread, not of other threads or of the channel. If Slack doesn't give him an earlier file, he still starts and works with what he has. Erwin also reads the full address of each link you paste, even when Slack shows it shortened, so you can paste a Sintropix [app link](/guides/app-links) to point him to a record. He sees your message's formatting too, such as bold text and lists.
 
 An answer longer than one Slack message holds continues in the next messages of the thread, so you get the whole answer, in order. Each cut falls where a line ends. A table or a code block that falls on a cut can show broken in the next message.
@@ -244,7 +246,7 @@ Hola! Dejo un par de dudas:
 
 Every Organization has a Chat in the app, where its members write to each other in ERP Messages and answer them in ERP Threads. Erwin answers there too, when someone tags him, and he follows the ERP Threads he has written in.
 
-To tag Erwin, type `@` in a message or a reply and pick **Erwin**, or type `@erwin` in full. He's first in the list, ahead of the Organization's members. The composer shows each tag as a chip, and Backspace right after a tag deletes it whole. Any member can tag him, whatever their Role, `viewer` included.
+To tag Erwin, type `@` in a message or a reply and pick **Erwin**, or type `@erwin` in full. He's first in the list, ahead of the Organization's members. The composer shows each tag as a chip, and Backspace right after a tag deletes it whole. Any member can tag him, whatever their Role, `viewer` included, except a [Member of listed Entities](/api-reference/overview#entity-scope): the app doesn't offer Erwin to them, and the API refuses their tag with `403` and `ERP_MESSAGE_ERWIN_CALL_BY_LISTED_MEMBER_ERROR`.
 
 - **Where he answers.** In the ERP Thread of the message you tagged him in. Tag him in a message of the main Chat, and he answers in its ERP Thread. Tag him in a reply, and he answers in that ERP Thread.
 - **What he reads.** The first time, the whole ERP Thread. After that, what was said since his last message.
@@ -253,7 +255,7 @@ To tag Erwin, type `@` in a message or a reply and pick **Erwin**, or type `@erw
 - **Where only a tag reaches him.** A new message in the main Chat, and a reply in an ERP Thread he hasn't written in. Without a tag, he doesn't read them.
 - **While he works.** His reply appears at once with what he's doing, such as *Pensando*, and fills in with his answer without a reload. A new tag in the same ERP Thread, or a reply there that he answers, steers the answer that runs: he reads it as soon as the step he's on ends, and nothing he started is cancelled. If he was already writing his answer, he answers your message in a new reply after it. The Chat has no **Detener** button yet.
 - **His answer.** It shows **Erwin** and his own avatar, and its text renders as markdown. An answer longer than one ERP Message holds continues in further replies.
-- **Who reads it.** Every member of the Organization reads the Chat, `client` and `viewer` members included, so Erwin writes for all of them. He never tags a person: he names people. His answer notifies the ERP Thread's [Participants](/api-reference/notifications#follow-the-erp-threads-you-take-part-in), as any reply does.
+- **Who reads it.** Every member of the Organization reads the Chat, `client` and `viewer` members included, so Erwin writes for all of them. A [Member of listed Entities](/api-reference/overview#entity-scope) reads an ERP Thread about a record only when it's about one of their Entities. He never tags a person: he names people. His answer notifies the ERP Thread's [Participants](/api-reference/notifications#follow-the-erp-threads-you-take-part-in), as any reply does.
 
 Erwin works on the Entities of the Chat's Organization, as in a Slack channel. See [Which company Erwin works on](#which-company-erwin-works-on). His changes appear in the [Audit Trail](/api-reference/audit-trail) with `erwin` as the declared actor. He can't receive files in the Chat yet.
 

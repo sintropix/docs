@@ -102,7 +102,7 @@ Keys are created in the Sintropix web app at [app.sintropix.com](https://app.sin
 - A key authenticates as its owning User, with that User's Organization Memberships. See [Access and roles](/api-reference/overview#access-and-roles).
 - A key never does Superadmin work, even when a Superadmin owns it. Managing Users, Organizations, and Memberships needs a signed-in session; a key gets `403` with `SUPERADMIN_SESSION_REQUIRED`.
 - Business routes are scoped by Entity (`/api/entities/{entityId}/...`). A key can only access Entities of the Organizations the owning User holds a Membership in, and only do what the User's Role there allows. A key owned by a `viewer` can only read.
-- A key reaches only the Entities its [Key Scope](#key-scope) allows, and never more than the owning User reaches.
+- A key reaches only the Entities its [Key Scope](#key-scope) allows, and never more than the owning User reaches. When the owner's Membership lists its Entities (see [Entity Scope](/api-reference/overview#entity-scope)), even a key of all Entities reaches only those, and follows the rules of a Member of listed Entities.
 
 ## Key scope
 
@@ -120,6 +120,8 @@ A key of listed Entities works with the books of its Entities and with the Organ
 - It lists every [Integration](/api-reference/integrations#integrations-belong-to-the-organization) of those Organizations, never a secret, but it can't connect, renew, or disconnect one, and it can't read Integration content such as email or files (`403` with `PERMISSION_DENIED_ERROR`). It adds or removes only the feeds that land in its own Entities.
 - Routes that manage a whole Organization, such as [Agent Channels](/api-reference/agent-channels), [Intercompany Links](/api-reference/intercompany-links#access) and [consolidated reports](/api-reference/consolidation#access) (reads included), and [`GET /api/organizations/{organizationId}/role`](/api-reference/organizations#get-/organizations/organizationid/role), return `403`.
 - Any other Organization answers `404`.
+
+When the owner's Membership also lists its Entities, the key reaches only the Entities on both lists. If the two lists share no Entity, every route of that Organization returns `404` with `ORGANIZATION_NOT_FOUND_ERROR`. A Superadmin can narrow a Membership after the key was created, so this can happen to a key that worked before.
 
 No API key can create Entities. An Entity that a key lists can't be deleted while the key exists.
 

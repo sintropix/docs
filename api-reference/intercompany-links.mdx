@@ -39,6 +39,7 @@ All amounts are integers in the minor unit of the currency (for example, cents).
 A Link joins the books of two Entities, so every route asks for access to the whole Organization:
 
 - **Use an API key of all Entities.** Create the key with **Todas las entidades** under **Alcance** (see [Get an API Key](/guides/api-keys#key-scope)). A key scoped to listed Entities gets `403` with `PERMISSION_DENIED_ERROR` on every route on this page, reads included. Don't retry with that key.
+- **The User needs a Membership of all Entities.** A [Member of listed Entities](/api-reference/overview#entity-scope) gets `403` with `PERMISSION_DENIED_ERROR` on every route on this page, whatever their Role and the key they use.
 - **Writes need a Role that writes.** `POST` and `DELETE` need the `staff` or `client` Role. A `viewer` can list and read Links, and gets `403` with `PERMISSION_DENIED_ERROR` on a write. See [Access and roles](/api-reference/overview#access-and-roles).
 - **Send the audit headers on writes.** With an API key, `POST` and `DELETE` need `x-audit-actor` and `x-audit-reason`, like every mutation. See [Authentication](/api-reference/overview#authentication).
 

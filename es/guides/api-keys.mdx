@@ -102,7 +102,7 @@ Las claves se crean en la aplicación web de Sintropix en [app.sintropix.com](ht
 - Una clave se autentica como su Usuario propietario, con las Membresías de Organización de ese Usuario. Consulta [Acceso y roles](/es/api-reference/overview#acceso-y-roles).
 - Una clave nunca hace trabajo de Superadmin, aunque sea de un Superadmin. Administrar Usuarios, Organizaciones y Membresías requiere una sesión iniciada; una clave recibe `403` con `SUPERADMIN_SESSION_REQUIRED`.
 - Las rutas de negocio están acotadas por Entidad (`/api/entities/{entityId}/...`). Una clave solo puede acceder a las Entidades de las Organizaciones en las que el Usuario propietario tiene una Membresía, y solo puede hacer lo que el Rol del Usuario allí permite. Una clave de un `viewer` solo puede leer.
-- Una clave alcanza solo las Entidades que permite su [alcance](#alcance-de-la-clave), y nunca más de lo que alcanza el Usuario propietario.
+- Una clave alcanza solo las Entidades que permite su [alcance](#alcance-de-la-clave), y nunca más de lo que alcanza el Usuario propietario. Cuando la Membresía del propietario lista sus Entidades (consulta [Alcance de entidades](/es/api-reference/overview#alcance-de-entidades)), incluso una clave de todas las Entidades alcanza solo esas, y sigue las reglas de un Miembro de Entidades listadas.
 
 ## Alcance de la clave
 
@@ -120,6 +120,8 @@ Una clave de Entidades seleccionadas trabaja con los libros de sus Entidades y c
 - Lista todas las [Integraciones](/api-reference/integrations#integrations-belong-to-the-organization) de esas Organizaciones, nunca un secreto, pero no puede conectar, renovar ni desconectar ninguna, ni leer su contenido, como el correo o los archivos (`403` con `PERMISSION_DENIED_ERROR`). Solo agrega o quita los feeds que llegan a sus propias Entidades.
 - Las rutas que administran una Organización completa, como [Agent Channels](/api-reference/agent-channels), los [vínculos intercompañía](/es/api-reference/intercompany-links#acceso) y los [informes consolidados](/api-reference/consolidation#access) (también al leer) y [`GET /api/organizations/{organizationId}/role`](/api-reference/organizations#get-/organizations/organizationid/role), devuelven `403`.
 - Cualquier otra Organización responde `404`.
+
+Cuando la Membresía del propietario también lista sus Entidades, la clave alcanza solo las Entidades que están en ambas listas. Si las dos listas no comparten ninguna Entidad, todas las rutas de esa Organización devuelven `404` con `ORGANIZATION_NOT_FOUND_ERROR`. Un Superadmin puede restringir una Membresía después de crear la clave, así que esto le puede pasar a una clave que antes funcionaba.
 
 Ninguna clave de API puede crear Entidades. Una Entidad que lista una clave no se puede eliminar mientras la clave exista.
 
