@@ -232,6 +232,19 @@ Loading data from its source, such as the movements of a bank account, isn't a d
     For example, an asset bought and starting on 2026-07-15, with a cost of 1001 and a life of 3 months, gets charges of 333 on 2026-07-31, 333 on 2026-08-31, and 335 on 2026-09-30.
 
     In the API, `depreciationStartDate` is an ISO date. A date before the acquisition date returns `400` with `FIXED_ASSET_DEPRECIATION_START_DATE_INVALID`, and `params` carries `acquisitionDate` and `depreciationStartDate`. Open the assets in the app at `/{entityId}/fixed-assets` (see [Link to the App](/guides/app-links)).
+
+    **Opening depreciation** is the depreciation an asset brings from a previous system when you migrate to Sintropix. It has two values: the accumulated depreciation the previous system recognized, and the months of the class useful life that depreciation used. Sintropix spreads what is left (cost − residual value − opening accumulated depreciation) evenly over the months left (useful life − opening months), starting at the depreciation start date, and the last charge absorbs the rounding remainder. The opening amount posts no entry, because your opening balance already holds it. The asset's accumulated depreciation, carrying amount, and elapsed months include the opening values.
+
+    For example, an asset with a cost of 16,134,324, no residual value, a 72-month class life, and an opening depreciation of 6,498,547 over 29 months has 43 months left. Starting in October 2026, it gets 42 charges of 224,087 and a last charge of 224,123 in April 2030.
+
+    In the app, enter both values in the collapsed **Advanced settings** section of the configuration form. The asset's page then notes how much of its accumulated depreciation is opening depreciation. In the API, send `openingAccumulatedDepreciation` (an integer amount in the asset's currency) and `openingElapsedMonths` (integer) when you create the asset. Both are optional, default to `0`, and can't change after creation. These rules apply:
+
+    - Both are `0`, or both are positive.
+    - `openingElapsedMonths` is at most the class useful life.
+    - `openingAccumulatedDepreciation` is at most cost less residual value.
+    - `openingAccumulatedDepreciation` equals cost less residual value exactly when `openingElapsedMonths` equals the class useful life. Such a fully depreciated asset is accepted and gets no charges.
+
+    A value that breaks a rule returns `400` with `FIXED_ASSET_OPENING_DEPRECIATION_INVALID`, and `params` carries `acquisitionCost`, `residualValue`, `usefulLifeMonths`, `openingAccumulatedDepreciation`, and `openingElapsedMonths`.
   </Accordion>
 
   <Accordion title="Loan">
