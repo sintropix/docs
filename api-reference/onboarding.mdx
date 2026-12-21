@@ -110,7 +110,7 @@ curl "https://api.sintropix.com/api/onboarding/organizations" \
 
 ## GET `/onboarding/users/:userId/memberships`
 
-List the Organization Memberships a User holds. Each Membership gives the User one Role across every Entity of that [Organization](/api-reference/organizations).
+List the Organization Memberships a User holds. Each Membership gives the User one Role over the Entities of its [Entity Scope](/api-reference/overview#entity-scope) in that [Organization](/api-reference/organizations).
 
 **Response** `200`: an array of Memberships.
 
@@ -118,6 +118,7 @@ List the Organization Memberships a User holds. Each Membership gives the User o
 | --- | --- | --- |
 | `role` | enum | `staff`, `client`, or `viewer`. See [Access and roles](/api-reference/overview#access-and-roles). |
 | `organization` | object | `{ id, name }` of the Organization. |
+| `entityScope` | object | `{ "kind": "all_entities" }`, or `{ "kind": "listed_entities", "entityIds": [...] }` with the Entities the Membership reaches. |
 
 ```bash
 curl "https://api.sintropix.com/api/onboarding/users/$USER_ID/memberships" \
@@ -128,14 +129,15 @@ curl "https://api.sintropix.com/api/onboarding/users/$USER_ID/memberships" \
 [
   {
     "role": "client",
-    "organization": { "id": "7c1e4b2a-3d5f-4a6b-8c9d-0e1f2a3b4c5d", "name": "Grupo Acme" }
+    "organization": { "id": "7c1e4b2a-3d5f-4a6b-8c9d-0e1f2a3b4c5d", "name": "Grupo Acme" },
+    "entityScope": { "kind": "all_entities" }
   }
 ]
 ```
 
 ## POST `/onboarding/users/:userId/memberships`
 
-Grant a User a Membership in an Organization with one Role. The User reaches every Entity of the Organization, including Entities added to it later. A User holds at most one Membership per Organization.
+Grant a User a Membership in an Organization with one Role and an [Entity Scope](/api-reference/overview#entity-scope). With `all_entities`, the User reaches every Entity of the Organization, including Entities added to it later. With `listed_entities`, the User reaches only the Entities you list. A User holds at most one Membership per Organization.
 
 **Body**
 
@@ -143,33 +145,44 @@ Grant a User a Membership in an Organization with one Role. The User reaches eve
 | --- | --- | --- | --- |
 | `organizationId` | UUID | Yes | The Organization to grant access to. Must be an existing Organization. |
 | `role` | enum | Yes | `staff`, `client`, or `viewer`. |
+| `entityScope` | object | Yes | `{ "kind": "all_entities" }`, or `{ "kind": "listed_entities", "entityIds": [...] }` with at least one Entity id of the Organization, each listed once. |
 
 - **Status:** `204`.
+- An empty or repeated `entityIds` returns `400`.
+- A listed Entity that isn't in the Organization returns `404` with `ENTITY_NOT_FOUND_ERROR`.
 
 ```bash
 curl -X POST "https://api.sintropix.com/api/onboarding/users/$USER_ID/memberships" \
   --cookie cookies.txt \
   -H "Content-Type: application/json" \
-  -d '{ "organizationId": "7c1e4b2a-3d5f-4a6b-8c9d-0e1f2a3b4c5d", "role": "client" }'
+  -d '{
+    "organizationId": "7c1e4b2a-3d5f-4a6b-8c9d-0e1f2a3b4c5d",
+    "role": "client",
+    "entityScope": { "kind": "listed_entities", "entityIds": ["3f6b2c1d-8e4a-4b7c-9d2e-5a1f0c3b7e68"] }
+  }'
 ```
 
 ## PATCH `/onboarding/users/:userId/memberships/:organizationId`
 
-Change the Role of an existing Membership.
+Change the Role and the [Entity Scope](/api-reference/overview#entity-scope) of an existing Membership. Send both, even when only one changes. The change applies on the User's next request.
 
 **Body**
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `role` | enum | Yes | `staff`, `client`, or `viewer`. |
+| `entityScope` | object | Yes | `{ "kind": "all_entities" }`, or `{ "kind": "listed_entities", "entityIds": [...] }` with at least one Entity id of the Organization, each listed once. |
 
 - **Status:** `204`.
+- A listed Entity that isn't in the Organization returns `404` with `ENTITY_NOT_FOUND_ERROR`.
+- A Member of listed Entities can't hold [Tasks](/api-reference/tasks). Narrowing a Membership whose User is assigned Tasks in the Organization returns `409` with `ORGANIZATION_MEMBERSHIP_HOLDS_TASKS_ERROR`. Reassign those Tasks first.
+- Narrowing a Membership also hides from the User, at once, the [Notifications](/api-reference/notifications#members-of-listed-entities) about Entities it no longer reaches.
 
 ```bash
 curl -X PATCH "https://api.sintropix.com/api/onboarding/users/$USER_ID/memberships/$ORGANIZATION_ID" \
   --cookie cookies.txt \
   -H "Content-Type: application/json" \
-  -d '{ "role": "viewer" }'
+  -d '{ "role": "viewer", "entityScope": { "kind": "all_entities" } }'
 ```
 
 ## DELETE `/onboarding/users/:userId/memberships/:organizationId`
@@ -258,8 +271,8 @@ curl -X DELETE "https://api.sintropix.com/api/onboarding/users/$USER_ID" \
 | --- | --- |
 | `200` | Success on `GET /users`, `GET /organizations`, `GET /memberships`, and `DELETE /users/:userId`. |
 | `201` | Success on `POST /users` and `POST /set-password-link`. |
-| `204` | Success on Membership grant, role change, revoke, and session revocation. |
+| `204` | Success on Membership grant, change, revoke, and session revocation. |
 | `400` | Validation error, including a blank name or a `:userId` that is not a UUID. |
 | `403` | Caller is not a Superadmin (`SUPERADMIN_REQUIRED`), the request carries an API key or token (`SUPERADMIN_SESSION_REQUIRED`), or you tried to delete yourself (`USER_SELF_DELETION_ERROR`). |
-| `404` | User not found (`USER_NOT_FOUND_ERROR`), Organization not found (`ORGANIZATION_NOT_FOUND_ERROR`), or no Membership to change or revoke (`ORGANIZATION_MEMBERSHIP_NOT_FOUND_ERROR`). |
-| `409` | The email is taken (`USER_ALREADY_EXISTS_ERROR`), or the User already holds a Membership in this Organization (`ORGANIZATION_MEMBERSHIP_ALREADY_EXISTS_ERROR`). |
+| `404` | User not found (`USER_NOT_FOUND_ERROR`), Organization not found (`ORGANIZATION_NOT_FOUND_ERROR`), no Membership to change or revoke (`ORGANIZATION_MEMBERSHIP_NOT_FOUND_ERROR`), or a listed Entity outside the Organization (`ENTITY_NOT_FOUND_ERROR`). |
+| `409` | The email is taken (`USER_ALREADY_EXISTS_ERROR`), the User already holds a Membership in this Organization (`ORGANIZATION_MEMBERSHIP_ALREADY_EXISTS_ERROR`), or a Membership narrowed to listed Entities belongs to a User assigned Tasks in the Organization (`ORGANIZATION_MEMBERSHIP_HOLDS_TASKS_ERROR`). |

@@ -54,7 +54,7 @@ Los datos que comparten las Entidades de una Organización viven bajo la Organiz
 
 ## Acceso y roles
 
-El acceso a una Entidad proviene de una **Membresía de Organización**. Una [Organización](/api-reference/organizations) agrupa las Entidades que un cliente gestiona como un solo negocio, y cada Entidad pertenece a exactamente una Organización. Una Membresía le da a un Usuario un Rol en una Organización. Ese Rol aplica a todas las Entidades de la Organización, incluidas las que se agreguen después.
+El acceso a una Entidad proviene de una **Membresía de Organización**. Una [Organización](/api-reference/organizations) agrupa las Entidades que un cliente gestiona como un solo negocio, y cada Entidad pertenece a exactamente una Organización. Una Membresía le da a un Usuario un Rol en una Organización, sobre las Entidades que alcanza su [alcance de entidades](#alcance-de-entidades): todas las Entidades de la Organización, incluidas las que se agreguen después, o solo las Entidades que lista.
 
 | Rol | Leer datos de la Entidad | Escribir datos de la Entidad | Trabajo de Sintropix |
 | --- | --- | --- | --- |
@@ -69,6 +69,23 @@ El acceso a una Entidad proviene de una **Membresía de Organización**. Una [Or
 - Leer el correo de las cuentas de [Gmail, Outlook y Casilla de correo](/api-reference/integrations#read-email) de la Organización es más que leer sus libros: `staff` y `client` pueden, `viewer` no.
 - Una Entidad fuera de tus Organizaciones devuelve `404`. Una acción que tu Rol no permite devuelve `403` con `PERMISSION_DENIED_ERROR`.
 - Ningún Rol es global. Un Usuario sin Membresía en una Organización no puede acceder a sus Entidades, sin importar el Rol que tenga en otras.
+
+### Alcance de entidades
+
+Cada Membresía declara su **alcance de entidades**, que fija a qué Entidades de la Organización llega. Un Superadmin lo fija al dar la Membresía y puede cambiarlo después con la [API de Onboarding](/api-reference/onboarding#patch-/onboarding/users/userid/memberships/organizationid). El Rol no depende de él.
+
+| Alcance | Alcanza |
+| --- | --- |
+| `all_entities` | Todas las Entidades de la Organización, incluidas las que se agreguen después. Es el alcance de toda Membresía, salvo que un Superadmin liste sus Entidades. |
+| `listed_entities` | Solo las Entidades que lista la Membresía: al menos una, todas de la misma Organización. Una Entidad que se agregue después no queda alcanzada hasta que se liste. |
+
+Un Miembro de Entidades listadas trabaja con los libros de sus Entidades y con nada más de la Organización, sin importar su Rol, aunque la Membresía liste todas las Entidades:
+
+- **Sus Entidades.** Lee los libros de sus Entidades, y los escribe cuando su Rol escribe. Cualquier otra Entidad de la Organización devuelve `404`, como una Entidad de otra Organización, y [`GET /api/entities`](/api-reference/entities) lista solo sus Entidades.
+- **Rutas de Organización.** Las rutas bajo `/api/organizations/{organizationId}/...` responden solo por sus Entidades. Ve los datos que comparte la Organización, como los [Partners](/api-reference/partners#organization-partners) y las [Dimensiones](/api-reference/dimensions#dimensions-belong-to-the-organization), con los saldos y documentos de sus Entidades. Filtrar por una Entidad que no alcanza devuelve `404`.
+- **Chat y Notificaciones.** Lee y escribe los mensajes generales del Chat de la Organización y los Hilos ERP sobre registros de sus Entidades. Sus [Notificaciones](/api-reference/notifications#members-of-listed-entities) muestran solo esos hilos, más los mensajes generales.
+- **Lo que no puede hacer.** Las [Tareas](/api-reference/tasks), los [vínculos intercompañía](/es/api-reference/intercompany-links#acceso), los [informes consolidados](/api-reference/consolidation#access), el contenido de las Integraciones, como el correo, el trabajo de Sintropix y la administración de la Organización devuelven `403` con `PERMISSION_DENIED_ERROR`. No puede etiquetar a Erwin en el Chat ni llamarlo en Slack, y no se le pueden asignar Tareas.
+- **Sus credenciales.** Sus [claves de API](/es/guides/api-keys#alcance-de-la-clave), las [apps que conecta](/es/guides/connected-apps) y Erwin en la app alcanzan solo sus Entidades.
 
 Un **Superadmin** es un Usuario que Sintropix designa para administrar el acceso: Usuarios, Organizaciones, Membresías y Entidades: crearlas, fijar su Entidad matriz y trasladarlas entre Organizaciones. Un Superadmin lo hace mediante la [API de Onboarding](/api-reference/onboarding), la [API de Organizaciones](/api-reference/organizations) y la [API de Entidades](/api-reference/entities). Estas rutas solo aceptan una sesión iniciada en el navegador. Una solicitud con una clave de API o un token de acceso OAuth recibe `403` con `SUPERADMIN_SESSION_REQUIRED`, aunque sea de un Superadmin, y cualquier otro Usuario recibe `403` con `SUPERADMIN_REQUIRED`. Ser Superadmin no abre ningún libro: un Superadmin accede a una Entidad solo mediante una Membresía, como todos los demás.
 

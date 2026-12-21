@@ -6,7 +6,7 @@ description: "Create, rename, list, and delete Organizations, the groups of Enti
 
 import AppLink from "/snippets/app-link.mdx"
 
-An Organization groups the Entities that a client runs as one business. Every Entity belongs to exactly one Organization. Users reach Entities through an Organization Membership, which carries one Role and covers every Entity of the Organization, including Entities added later. See [Access and roles](/api-reference/overview#access-and-roles) for what each Role allows.
+An Organization groups the Entities that a client runs as one business. Every Entity belongs to exactly one Organization. Users reach Entities through an Organization Membership, which carries one Role and an [Entity Scope](/api-reference/overview#entity-scope): every Entity of the Organization, including Entities added later, or only the Entities it lists. See [Access and roles](/api-reference/overview#access-and-roles) for what each Role allows.
 
 An Organization also owns the data its Entities share, while each Entity keeps its own books. [Partners](/api-reference/partners#partners-belong-to-the-organization), [Dimensions](/api-reference/dimensions#dimensions-belong-to-the-organization), and [Integrations](/api-reference/integrations#integrations-belong-to-the-organization) are shared this way. For example, list the Partners with [`GET /api/organizations/:organizationId/partners`](/api-reference/partners#get-/api/organizations/organizationid/partners), which asks the `books` read permission like an Entity route.
 
@@ -27,7 +27,7 @@ A Superadmin is a User Sintropix designates to manage access. No API route grant
 
 List the Organizations where you do Sintropix work, each with the Entities it holds.
 
-- Every signed-in User can call it. You see only the Organizations where you hold the `staff` Role. A Superadmin sees only their own `staff` Organizations here too.
+- Every signed-in User can call it. You see only the Organizations where you hold the `staff` Role over all Entities. A Membership of listed Entities doesn't count. A Superadmin sees only their own `staff` Organizations here too.
 - An API key scoped to listed Entities receives an empty array.
 - An OAuth access token sees at most the one Organization it was approved for. See [Connect an app with OAuth](/guides/connected-apps).
 
@@ -261,7 +261,7 @@ curl -i https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/logo \
 
 ## GET `/organizations/:organizationId/role`
 
-Read who you are in the Organization: your User and the Role your Membership gives you. Any member of the Organization can call it, from a session or an API key. Use it to check what a key may do before you act with it.
+Read who you are in the Organization: your User, the Role your Membership gives you, and the Entities it reaches. Any member of the Organization can call it, from a session or an API key, including a Member of listed Entities. Use it to check what a key may do before you act with it.
 
 - A User outside the Organization receives `404` with `ORGANIZATION_NOT_FOUND_ERROR`.
 - An API key scoped to listed Entities receives `403` with `PERMISSION_DENIED_ERROR`.
@@ -279,7 +279,11 @@ curl https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/role \
   "name": "Ana Perez",
   "email": "ana.perez@example.com",
   "image": null,
-  "role": "client"
+  "role": "client",
+  "entityScope": {
+    "kind": "listed_entities",
+    "entityIds": ["3f6b2c1d-8e4a-4b7c-9d2e-5a1f0c3b7e68"]
+  }
 }
 ```
 
@@ -311,6 +315,7 @@ List the Users who hold a Membership in the Organization.
 | `email` | string | The member's email |
 | `image` | string or null | The id of the member's profile photo, or `null` when they have none |
 | `role` | enum | `staff`, `client`, or `viewer` |
+| `entityScope` | object | The Entities the Membership reaches: `{ "kind": "all_entities" }`, or `{ "kind": "listed_entities", "entityIds": [...] }`. See [Entity Scope](/api-reference/overview#entity-scope). |
 
 ```bash
 curl https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/members \
@@ -324,7 +329,8 @@ curl https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/members \
     "name": "Ana Perez",
     "email": "ana.perez@example.com",
     "image": null,
-    "role": "client"
+    "role": "client",
+    "entityScope": { "kind": "all_entities" }
   }
 ]
 ```

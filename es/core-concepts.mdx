@@ -22,11 +22,13 @@ Sintropix introduce un pequeño conjunto de conceptos que definen cómo se estru
   <Accordion title="Organización">
     Una **Organización** agrupa las entidades que un cliente gestiona como un solo negocio, por ejemplo una holding y sus filiales. Cada entidad pertenece a exactamente una Organización.
 
-    El acceso pasa por la Organización. Un Usuario tiene una **Membresía de Organización** con un Rol, y ese Rol aplica a todas las entidades de la Organización, incluidas las que se agreguen después:
+    El acceso pasa por la Organización. Un Usuario tiene una **Membresía de Organización** con un Rol, y ese Rol aplica a todas las entidades de la Organización, incluidas las que se agreguen después, salvo que la Membresía liste solo algunas:
 
     - **`staff`**: lee y escribe los libros, trabaja las tareas de la Organización y realiza trabajo contable de Sintropix como automatizaciones
     - **`client`**: lee y escribe los libros, y trabaja las tareas de la Organización
     - **`viewer`**: solo lee
+
+    Un Superadmin puede limitar una Membresía a algunas entidades de la Organización (**Solo estas**). Quien la tiene trabaja solo con los libros de esas entidades, sin importar su Rol: ve el Chat y la Bandeja de esas entidades, pero no Tareas, **Intercompañía** ni los reportes consolidados, y no puede llamar a Erwin en el Chat ni en Slack. Consulta [Alcance de entidades](/es/api-reference/overview#alcance-de-entidades).
 
     Mover una entidad a otra Organización traslada su acceso con ella. Consulta la [API de Organizaciones](/api-reference/organizations) y [Acceso y roles](/es/api-reference/overview#acceso-y-roles).
 

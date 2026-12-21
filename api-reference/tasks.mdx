@@ -37,7 +37,7 @@ Sintropix sets `completedAt` for you. It stamps the moment a Task first becomes 
 
 ## Assignee and due date
 
-A Task can be assigned to one staff or client Member of its Organization. A `viewer` can't take a Task. List the Members a Task can take with [`GET /tasks/assignees`](#get-/api/organizations/organizationid/tasks/assignees). Assigning a User who isn't a staff or client Member of the Organization is refused with `422` and `TASK_ASSIGNEE_NOT_ASSIGNABLE_ERROR`. When a Member leaves the Organization, their Tasks stay and become unassigned.
+A Task can be assigned to one staff or client Member of its Organization whose Membership reaches all its Entities. A `viewer` can't take a Task, and neither can a [Member of listed Entities](/api-reference/overview#entity-scope), who gets `403` with `PERMISSION_DENIED_ERROR` on every route on this page. List the Members a Task can take with [`GET /tasks/assignees`](#get-/api/organizations/organizationid/tasks/assignees). Assigning a User who isn't a staff or client Member of all the Organization's Entities is refused with `422` and `TASK_ASSIGNEE_NOT_ASSIGNABLE_ERROR`. When a Member leaves the Organization, their Tasks stay and become unassigned.
 
 `dueDate` is a calendar day, `YYYY-MM-DD`. Lists show the nearest due date first and the Tasks with no due date last.
 
@@ -195,7 +195,7 @@ curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/tasks?assigne
 
 ## GET `/api/organizations/:organizationId/tasks/assignees`
 
-List the staff and client Members of the Organization, the Users a Task can be assigned to. Viewers are not listed.
+List the staff and client Members of the Organization, the Users a Task can be assigned to. Viewers and Members of listed Entities are not listed.
 
 **Response** `200`: an array of `{ userId, name, image }`, where `image` is a photo URL or `null`.
 
@@ -325,7 +325,7 @@ Task domain errors carry a `code` and a `params` object in the body.
 | `404` | `TASK_PARENT_NOT_FOUND_ERROR` | `{ parentTaskId }` | `parentTaskId` names no Task of the Organization, or names the Task being created. |
 | `409` | `TASK_ALREADY_EXISTS_ERROR` | `{ taskId }` | A Task with the supplied `id` already exists. |
 | `422` | `TASK_PARENT_IS_SUBTASK_ERROR` | `{ parentTaskId }` | `parentTaskId` names a subtask. Subtasks are one level deep. |
-| `422` | `TASK_ASSIGNEE_NOT_ASSIGNABLE_ERROR` | `{ userId }` | `assigneeUserId` is not a staff or client Member of the Organization. |
+| `422` | `TASK_ASSIGNEE_NOT_ASSIGNABLE_ERROR` | `{ userId }` | `assigneeUserId` is not a staff or client Member of the Organization, or their Membership lists its Entities. |
 
 ```json
 {
@@ -352,5 +352,5 @@ Task domain errors carry a `code` and a `params` object in the body.
 | `403` | Caller holds the `viewer` Role in the Organization, or uses an API key scoped to listed Entities (`PERMISSION_DENIED_ERROR`). |
 | `404` | Task, Task Link, parent Task, or related record not found. |
 | `409` | A Task with that `id` already exists. |
-| `422` | The assignee is not a staff or client Member of the Organization, or the parent Task is a subtask. |
+| `422` | The assignee is not a staff or client Member of all the Organization's Entities, or the parent Task is a subtask. |
 | `429` | Rate limit exceeded (25,000 requests per hour per API key). |
