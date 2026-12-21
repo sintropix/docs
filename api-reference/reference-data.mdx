@@ -1,21 +1,25 @@
 ---
 title: "Sintropix Reference Data API: Countries, Currencies, and Banks Catalog"
 sidebarTitle: "Reference Data"
-description: "Read the Country, Currency, and Bank catalogs used across Sintropix for Entity setup, Partner tax ids and Bank Details, Bank Account currencies, and FX rate lookups."
+description: "Read the Country catalog of every ISO 3166-1 country, and the Currency and Bank catalogs, used across Sintropix for Entity setup, Partner tax ids and Bank Details, Bank Account currencies, and FX rate lookups."
 ---
 
-The Reference Data API exposes the static catalogs Sintropix uses across every Entity: the list of supported Countries, the list of supported Currencies, and the list of Chilean Banks. These are shared, Entity-independent lookups; use them to render pickers and to validate codes before writes.
+The Reference Data API exposes the static catalogs Sintropix uses across every Entity: the list of Countries, the list of supported Currencies, and the list of Chilean Banks. These are shared, Entity-independent lookups; use them to render pickers and to validate codes before writes.
 
 ## GET `/countries`
 
-Return every supported Country. No query parameters.
+Return every Country: each ISO 3166-1 alpha-2 code, 249 in all. No query parameters.
+
+Any code in this list is accepted wherever an endpoint takes a country, such as a [Partner's](/api-reference/partners) `country` or an [Entity's](/api-reference/entities) `country`. Codes are uppercase, so `de` and the alpha-3 `DEU` are refused, as is a code that isn't a country, such as `ZZ`.
+
+Being in the list doesn't mean every feature covers the country. For example, an Entity in a country with no [Rate Source](/api-reference/fx-rates#rate-sources) gets no official FX rate, so you type the rate yourself on its foreign-currency lines.
 
 **Response** `200`: an array of Country objects.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `code` | string | ISO 3166-1 alpha-2 code, for example `CL`. This is the value other endpoints accept as a country. |
-| `name` | string | Display name of the country. |
+| `name` | string | English name of the country, for example `Germany`. |
 
 ```bash
 curl "https://api.sintropix.com/api/countries" \
