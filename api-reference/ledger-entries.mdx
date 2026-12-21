@@ -1114,7 +1114,7 @@ curl -X PATCH https://api.sintropix.com/api/entities/$ENTITY_ID/ledger/lines/$LI
 
 ### PUT /api/entities/:entityId/ledger/lines/:lineId/dimension-values
 
-Replace the Dimension Value tags on a Ledger Entry Line. An empty array untags the line. On an account whose Group Account [requires Dimensions](/api-reference/dimensions#required-dimensions), the new set must keep a value of each required Dimension, or the request returns `400` with `DIMENSION_VALUE_REQUIRED_ERROR`.
+Replace the Dimension Value tags on a Ledger Entry Line. An empty array untags the line. On an account whose Group Account [requires Dimensions](/api-reference/dimensions#required-dimensions), the new set must keep a value of each required Dimension, or the request returns `400` with `DIMENSION_VALUE_REQUIRED_ERROR`. The set can keep an [inactive value](/api-reference/dimensions#active-and-inactive-values) the line already carries, but adding one returns `409` with `DIMENSION_VALUE_INACTIVE_ERROR`.
 
 - **Path params:** `entityId` (UUID), `lineId` (UUID)
 - **Body:**
@@ -1188,6 +1188,7 @@ The retag shows in the entry's history, with who made it and the Value before an
 | `DIMENSION_VALUE_SET_VALUES_NOT_FOUND_ERROR` | One or more dimension value ids not found in the Entity's Organization |
 | `DIMENSION_VALUE_SET_DUPLICATE_DIMENSION_ERROR` | Multiple values from the same dimension |
 | `DIMENSION_VALUE_REQUIRED_ERROR` | A line on an account whose Group Account [requires a Dimension](/api-reference/dimensions#required-dimensions) carries no value of it. `params: { ledgerAccountIds, missingDimensions }`, where each missing Dimension is `{ dimensionId, name }`. Nothing is written (`400`) |
+| `DIMENSION_VALUE_INACTIVE_ERROR` | A line gets an [inactive Dimension Value](/api-reference/dimensions#active-and-inactive-values) it didn't carry. Returned by create, bulk create, `dryRun`, Scheduled Entry create, reschedule, and retag. `params.dimensionValues`, each `{ dimensionValueId, code, name }`. Nothing is written (`409`) |
 | `RECONCILIATION_ALLOCATION_NOT_FOUND_ERROR` | Allocation not found |
 | `RECONCILIATION_ALLOCATION_NETS_REVERSAL_ERROR` | Allocation nets a reversal |
 

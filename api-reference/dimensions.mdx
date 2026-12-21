@@ -1,7 +1,7 @@
 ---
 title: "Sintropix Dimensions API: Reporting Axes and Values"
 sidebarTitle: "Dimensions"
-description: "Create, update, and delete the Dimensions and Dimension Values an Organization shares across its Entities, and tag Ledger Entry Lines with them for segmented reporting."
+description: "Create, update, deactivate, and delete the Dimensions and Dimension Values an Organization shares across its Entities, and tag Ledger Entry Lines with them for segmented reporting."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
@@ -20,7 +20,7 @@ A Dimension and its Values belong to the [Organization](/api-reference/organizat
 - A Dimension name is unique in the Organization. A Value code is unique in its Dimension.
 - A rename, a recode, or a move in the hierarchy applies to every Entity of the Organization, whichever Entity you make it from.
 - Each Entity keeps its own lines and tags. When you book or [retag](/api-reference/ledger-entries#put-/api/entities/entityid/ledger/lines/lineid/dimension-values) a line, `dimensionValueIds` must name Values of the Entity's Organization.
-- You can't delete a Value while a line of any Entity of the Organization carries it.
+- You can't delete a Value while a line of any Entity of the Organization carries it. [Deactivate it](#active-and-inactive-values) instead to stop new lines from using it.
 - The [Income Statement by Dimension](/api-reference/reports#income-statement-by-dimension) stays per Entity: it lists the Organization's Values and adds up that Entity's lines.
 - An Entity whose lines carry a Value can't [move to another Organization](/api-reference/entities#patch-/api/entities/entityid/organization).
 
@@ -34,20 +34,55 @@ The page is one tree. Each Dimension is a row you fold with its chevron, and its
 - **Add a value.** Click **+ Nuevo valor** at the end of the Dimension. Type the code, press Tab, and type the name. Press Enter to save, and the row stays open for the next value. Press Esc to close it.
 - **Edit.** Edit a value's code and name together in its row, or a Dimension's name in its row. To place a value under another value, use **Mover a otro valor**.
 - **Search.** The search box keeps the Dimensions whose name matches, with all their values, and the values whose code or name matches, under their Dimension.
+- **Deactivate.** **Desactivar**, in a value's row menu, asks you to confirm and then [deactivates the value](#active-and-inactive-values). An inactive value shows an **Inactivo** chip and a muted name. **Activar**, in the same menu, makes it active again.
 - **Delete.** **Eliminar** asks you to confirm. If the Dimension still has values, the Buk integration uses it for its cost centers, or a line carries the value, the dialog shows why it can't be deleted, and nothing is removed.
 
 If a change is refused, for example a code the Dimension already has, the reason shows under the row and your draft stays, so you can fix it.
+
+## Active and inactive values
+
+Every Dimension Value is active or inactive. A new value is active. Deactivate a value when you stop using it, for example a cost center you retire, but you want to keep the history it already tags.
+
+An inactive value:
+
+- **Keeps what it tags.** Every line that already carries it keeps it, and the reports, their filters, and the General Ledger export read it as before.
+- **Takes no new line.** Any write that puts it on a line that didn't carry it is refused with `409` and `DIMENSION_VALUE_INACTIVE_ERROR`, and nothing is written. That covers creating a Ledger Entry, [one](/api-reference/ledger-entries#post-/api/entities/entityid/ledger/entries) or [in bulk](/api-reference/ledger-entries#post-/api/entities/entityid/ledger/entries/bulk), and its `dryRun`; [scheduling](/api-reference/ledger-entries#post-/api/entities/entityid/ledger/scheduled-entries) an entry; [booking an Invoice](/api-reference/invoices#post-/invoices/invoiceid/book); [booking a Bank Movement](/api-reference/bank-movements#post-/movements/movementid/book); approving a [Follow-up](/api-reference/follow-ups) whose Plan creates entries; and [retagging a line](/api-reference/ledger-entries#put-/api/entities/entityid/ledger/lines/lineid/dimension-values) with a value it didn't carry. [Buk payroll centralization](/api-reference/integrations#cost-centers) refuses an inactive cost center with its own error.
+- **Stays on the lines that carry it.** A Reversal copies it to the mirror lines, and booking a due Scheduled Entry keeps it. A [reschedule](/api-reference/ledger-entries#patch-/api/entities/entityid/ledger/scheduled-entries/entryid) keeps a value the Scheduled Entry already carried, and a retag keeps a value the line already carried.
+
+The rule holds whoever calls: a person in the app, Erwin, or an API key. A retry of a request that was already written answers with what was written, even if a value became inactive in between.
+
+`params.dimensionValues` names each inactive value of the request as `{ dimensionValueId, code, name }`:
+
+```json
+{
+  "statusCode": 409,
+  "code": "DIMENSION_VALUE_INACTIVE_ERROR",
+  "params": {
+    "dimensionValues": [
+      {
+        "dimensionValueId": "33333333-3333-4333-8333-333333333333",
+        "code": "CC-100",
+        "name": "Ventas"
+      }
+    ]
+  }
+}
+```
+
+Pick an active value, or make the value active again. To change the state, send `isActive` to [`PATCH` the value](#patch-/api/organizations/organizationid/dimensions/dimensionid/values/dimensionvalueid), or use **Desactivar** and **Activar** on **Configuración** → **Dimensiones**. You can change it at any time, in either direction.
+
+In the app, the Dimension pickers list only active values. A line that already carries an inactive value still shows it, marked "(inactivo)", so you can keep it. A refusal names the inactive values: "Estos valores de dimensión están inactivos: {values}. Elige un valor activo o actívalo en Configuración › Dimensiones."
 
 ## Tag lines in the entry form
 
 In the app, each line of the new-entry form carries its own Dimension Values. The same form books a new entry, schedules one, and reschedules one with **Reprogramar**. It shows a **Dimensiones** column when the Organization has at least one Dimension.
 
-- **Pick values.** Click a line's **Dimensiones** cell. It opens a panel with one picker per Dimension. The cell then lists the line's values, such as `ADM Administración`.
+- **Pick values.** Click a line's **Dimensiones** cell. It opens a panel with one picker per Dimension. Each picker lists the [active values](#active-and-inactive-values) only. The cell then lists the line's values, such as `ADM Administración`.
 - **Result Accounts only.** A line on a balance sheet account shows a lock in the cell, with the tip "Solo las cuentas de resultado llevan dimensiones" (Only result accounts carry dimensions).
 - **Required Dimensions.** When the line's account [requires a Dimension](#required-dimensions), the empty cell reads "Exige {Dimensión}" (Requires …).
 - **Refusals.** When Sintropix refuses the entry with `DIMENSION_VALUE_REQUIRED_ERROR`, each line on an account it names, and still without the value, gets a red outline and "Falta {Dimensión}" (Missing …). Your draft stays, so pick the value and click **Crear** again.
 
-Because each line keeps its own values, one account can repeat on several lines with a different cost center on each, for example a payroll entry split across departments. When you [make a copy](/core-concepts) of an entry or reschedule a Scheduled Entry, every line opens with the values it had.
+Because each line keeps its own values, one account can repeat on several lines with a different cost center on each, for example a payroll entry split across departments. When you [make a copy](/core-concepts) of an entry or reschedule a Scheduled Entry, every line opens with the values it had. A copy is a new entry, so a line that keeps an inactive value is refused when you click **Crear**. A reschedule keeps the values its Scheduled Entry already carried.
 
 ## Tag lines when you classify a Bank Movement
 
@@ -196,6 +231,7 @@ List all Dimension Values for a Dimension.
 | `code` | string | Value code |
 | `name` | string | Value name |
 | `parentId` | UUID or null | Parent value for hierarchy |
+| `isActive` | boolean | Whether new lines can carry the value. See [Active and inactive values](#active-and-inactive-values) |
 | `createdAt` | ISO datetime | Creation timestamp |
 | `updatedAt` | ISO datetime | Last update timestamp |
 
@@ -218,6 +254,8 @@ Create a new Dimension Value.
 | `name` | string | Yes | Value name, non-empty |
 | `parentId` | UUID or null | No | Parent value id; null for top-level |
 
+A new value is active (`isActive: true`).
+
 - **Success response:** the created Dimension Value (same shape as the values list response)
 - **Status:** 201
 
@@ -236,7 +274,7 @@ curl -X POST https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/dimens
 
 ## PATCH /api/organizations/:organizationId/dimensions/:dimensionId/values/:dimensionValueId
 
-Update a Dimension Value. You can rename, recode, or reparent it. The change applies to every Entity of the Organization.
+Update a Dimension Value. You can rename, recode, reparent, deactivate, or reactivate it. The change applies to every Entity of the Organization.
 
 - **Path params:** `organizationId` (UUID), `dimensionId` (UUID), `dimensionValueId` (UUID)
 - **Body:**
@@ -246,8 +284,9 @@ Update a Dimension Value. You can rename, recode, or reparent it. The change app
 | `code` | string | No | New code |
 | `name` | string | No | New name |
 | `parentId` | UUID or null | No | New parent or null for top-level |
+| `isActive` | boolean | No | `false` deactivates the value, `true` makes it active again. See [Active and inactive values](#active-and-inactive-values) |
 
-At least one field must be provided.
+At least one field must be provided. A non-boolean `isActive` is refused with `400`.
 
 - **Success response:** the updated Dimension Value (same shape as the values list response)
 - **Status:** 200
@@ -260,9 +299,19 @@ curl -X PATCH https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/dimen
   -d '{"name": "Ventas sur"}'
 ```
 
+To retire the value without losing the lines it tags:
+
+```bash
+curl -X PATCH https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/dimensions/$DIMENSION_ID/values/$VALUE_ID \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -d '{"isActive": false}'
+```
+
 ## DELETE /api/organizations/:organizationId/dimensions/:dimensionId/values/:dimensionValueId
 
-Delete a Dimension Value. A value that a Ledger Entry Line of any Entity of the Organization carries, or that has children, cannot be deleted.
+Delete a Dimension Value. A value that a Ledger Entry Line of any Entity of the Organization carries, or that has children, cannot be deleted. To stop using a value that lines carry, [deactivate it](#active-and-inactive-values) instead.
 
 - **Path params:** `organizationId` (UUID), `dimensionId` (UUID), `dimensionValueId` (UUID)
 - **Success response:** the deleted Dimension Value (same shape as the values list response)
@@ -289,7 +338,8 @@ curl -X DELETE https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/dime
 | `DIMENSION_VALUE_CODE_ALREADY_EXISTS_ERROR` | Code already in use for this Dimension |
 | `DIMENSION_VALUE_PARENT_NOT_FOUND_ERROR` | Parent value not found |
 | `DIMENSION_VALUE_PARENT_CYCLE_ERROR` | Value cannot become a descendant of itself |
-| `DIMENSION_VALUE_IN_USE_ERROR` | Value is tagged on a Ledger Entry Line of an Entity of the Organization |
+| `DIMENSION_VALUE_IN_USE_ERROR` | Value is tagged on a Ledger Entry Line of an Entity of the Organization. Deactivate it instead |
+| `DIMENSION_VALUE_INACTIVE_ERROR` | A write puts an inactive value on a line that didn't carry it. `params.dimensionValues`, each `{ dimensionValueId, code, name }`. Returned by the routes that write lines, not by the routes on this page. See [Active and inactive values](#active-and-inactive-values) |
 | `DIMENSION_VALUE_HAS_CHILDREN_ERROR` | Value has child values |
 
 ## Status codes
