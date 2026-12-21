@@ -467,14 +467,35 @@ curl -s https://api.sintropix.com/api/entities/$ENTITY_ID/bank-accounts/$BANK_AC
 GET /api/entities/:entityId/bank-accounts/balances
 ```
 
-Returns, for each Bank Account of the Entity, its balance in the books beside its balance at the bank at the end of `cutoffDate`. Use it to reconcile cash and cards at a month end. Both balances are in the Bank Account's own currency, so you compare them with no rate.
+Returns, for each Bank Account of the Entity, its balance in the books beside its balance at the bank at the end of `cutoffDate`, with the parts that explain the difference. Use it to reconcile cash and cards at a month end. Every amount is in the Bank Account's own currency, so you compare them with no rate. A foreign-currency account also states its ledger balance in the Entity's functional currency, so you can check it against the book at the closing rate.
 
 - `bookBalance` sums the lines of the account's mapped Ledger Account in common Entries dated on or before `cutoffDate`. It counts no Basis Entry, so the value is the same in every [Basis](/api-reference/bases#common-only-accounts). For an account in the Entity's functional currency, it sums the functional amounts. For an account in another currency, it sums the `transactionAmount` of the lines in that currency only. A line with no amount in that currency doesn't move it.
+- `bookBalanceWithoutMovement` is the part of `bookBalance` that no Bank Movement books, such as an opening balance entered as a Ledger Entry.
 - `bankBalance` sums the account's Movements dated on or before `cutoffDate`, the same way as `balance` in the [list](#list-bank-accounts).
+- `unbookedMovementCount` and `unbookedMovementBalance` count and sum the [`unbooked`](/api-reference/bank-movements#status) Movements among them.
+- `excludedMovementBalance` sums the [`excluded`](/api-reference/bank-movements#exclude-a-movement-from-the-books) Movements among them.
 
-The two reads come from one consistent snapshot. Debits add to `bookBalance` and credits subtract from it, so a `card` account that owes money reads negative on both sides. The difference to reconcile is `bankBalance` minus `bookBalance`.
+All reads come from one consistent snapshot. Every amount is debit-positive: debits add and credits subtract, so a `card` account that owes money reads negative on both sides. The difference to reconcile is `bankBalance` minus `bookBalance`. It breaks down as follows:
 
-Bank Accounts that share one Ledger Account and one currency each report that account's whole `bookBalance`. Add their `bankBalance` values and compare the total with the one `bookBalance`. A Bank Account with no Movement up to the cutoff reads `bankBalance: 0`, and one with nothing booked reads `bookBalance: 0`.
+```text
+unexplained = (bankBalance − bookBalance)
+            − unbookedMovementBalance
+            − (excludedMovementBalance − bookBalanceWithoutMovement)
+```
+
+When `unexplained` is `0`, the difference is fully explained by Movements not yet booked and by Movements and book lines that have no counterpart on the other side. A non-zero value points to something else, such as a booked Movement and its Ledger Entry dated on different sides of the cutoff.
+
+Bank Accounts that share one Ledger Account and one currency each report that account's whole `bookBalance` and `bookBalanceWithoutMovement`. Add their bank-side values (`bankBalance`, `unbookedMovementCount`, `unbookedMovementBalance`, and `excludedMovementBalance`) and compare the totals with the one book. A Bank Account with no Movement up to the cutoff reads `bankBalance: 0`, and one with nothing booked reads `bookBalance: 0`.
+
+### Foreign-currency accounts
+
+For a Bank Account in a currency other than the Entity's functional currency, three more fields let you check the ledger in the functional currency:
+
+- `functionalBookBalance` is the functional balance of the mapped Ledger Account at `cutoffDate`, as the [eight-column balance](/api-reference/reports#eight-column-balance) reads it, [revaluation](/api-reference/ledger-entries#revaluation-at-a-report’s-dates) included.
+- `closingRate` is the closing rate the revaluation uses at `cutoffDate`, from the Entity's [Rate Source](/api-reference/fx-rates).
+- `bookBalanceAtClosingRate` is `bookBalance` multiplied by `closingRate`, in functional minor units.
+
+When the ledger is in order, `functionalBookBalance` equals `bookBalanceAtClosingRate` up to a few minor units of rounding. A larger gap means the ledger holds functional amounts that the foreign-currency book doesn't, such as a line booked only in the functional currency. When no rate is published for the cutoff, `closingRate` and `bookBalanceAtClosingRate` are `null`. For an account in the functional currency, all three fields are `null`.
 
 ### Query parameters
 
@@ -492,10 +513,17 @@ Returns `200 OK` with a bare JSON array, one item per Bank Account of the Entity
 | --- | --- | --- |
 | `id` | UUID | Bank Account identifier |
 | `name` | string | Display name |
-| `currency` | string | The account's own currency, which both balances are in |
+| `currency` | string | The account's own currency, which the book and bank amounts are in |
 | `ledgerAccountId` | UUID | Mapped Ledger Account |
 | `bookBalance` | integer | Balance in the books at the end of `cutoffDate`, in minor units of `currency` |
+| `bookBalanceWithoutMovement` | integer | The part of `bookBalance` on lines that no Bank Movement books, in minor units of `currency` |
 | `bankBalance` | integer | Sum of the Movements at the end of `cutoffDate`, in minor units of `currency` |
+| `unbookedMovementCount` | integer | Number of `unbooked` Movements dated on or before `cutoffDate` |
+| `unbookedMovementBalance` | integer | Sum of those `unbooked` Movements, in minor units of `currency` |
+| `excludedMovementBalance` | integer | Sum of the `excluded` Movements dated on or before `cutoffDate`, in minor units of `currency` |
+| `functionalBookBalance` | integer or null | Functional balance of the Ledger Account at `cutoffDate`, revaluation included, in minor units of the Entity's functional currency. `null` for an account in the functional currency |
+| `closingRate` | decimal string or null | Closing rate of `currency` at `cutoffDate`. `null` for an account in the functional currency, or when no rate is published |
+| `bookBalanceAtClosingRate` | integer or null | `bookBalance` × `closingRate`, in minor units of the Entity's functional currency. `null` when `closingRate` is `null` |
 
 ### Example
 
@@ -512,7 +540,14 @@ curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/bank-accounts/balance
     "currency": "CLP",
     "ledgerAccountId": "0190d000-0000-7000-8000-000000000001",
     "bookBalance": 15100000,
-    "bankBalance": 15100000
+    "bookBalanceWithoutMovement": 5000000,
+    "bankBalance": 15250000,
+    "unbookedMovementCount": 2,
+    "unbookedMovementBalance": 150000,
+    "excludedMovementBalance": 5000000,
+    "functionalBookBalance": null,
+    "closingRate": null,
+    "bookBalanceAtClosingRate": null
   },
   {
     "id": "0190e000-0000-7000-8000-000000000002",
@@ -520,12 +555,21 @@ curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/bank-accounts/balance
     "currency": "USD",
     "ledgerAccountId": "0190d000-0000-7000-8000-000000000002",
     "bookBalance": 4800000,
-    "bankBalance": 4825000
+    "bookBalanceWithoutMovement": 0,
+    "bankBalance": 4825000,
+    "unbookedMovementCount": 1,
+    "unbookedMovementBalance": 25000,
+    "excludedMovementBalance": 0,
+    "functionalBookBalance": 46224965,
+    "closingRate": "963.02",
+    "bookBalanceAtClosingRate": 46224960
   }
 ]
 ```
 
-The [month-end close workbook](/api-reference/reports#month-end-close-workbook) shows these balances on its **Bancos y tarjetas** sheet.
+In the first account, the bank is CLP 150,000 above the book. Two unbooked Movements add up to CLP 150,000, and the CLP 5,000,000 of excluded Movements matches the CLP 5,000,000 booked with no Movement, so nothing is left unexplained. In the second, one unbooked Movement explains the USD 250.00 difference, and the ledger equals the book at the closing rate up to rounding.
+
+The [month-end close workbook](/api-reference/reports#month-end-close-workbook) shows this reconciliation on its **Bancos y tarjetas** sheet.
 
 ## Consolidated balance history
 
