@@ -27,6 +27,7 @@ Sintropix introduces a small set of concepts that shape how your financial data 
     - **`staff`**: reads and writes the books, works the Organization's Tasks, and does Sintropix accounting work such as automations
     - **`client`**: reads and writes the books, and works the Organization's Tasks
     - **`viewer`**: reads only
+    - **`reimburser`**: reads no books, and only reports their own expenses to be paid back. See [Expenses](/api-reference/expenses)
 
     A Superadmin can limit a Membership to some entities of the Organization (**Solo estas**). Its holder works only with the books of those entities, whatever their Role: they see the Chat and the Bandeja for those entities, but not Tareas, **Intercompañía**, or the consolidated reports, and they can't call Erwin in the Chat or in Slack. See [Entity Scope](/api-reference/overview#entity-scope).
 

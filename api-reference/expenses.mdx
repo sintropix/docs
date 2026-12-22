@@ -1,0 +1,93 @@
+---
+title: "Sintropix Expenses API: Reimbursers and Email-Code Sign-In"
+sidebarTitle: "Expenses"
+description: "Who a Reimburser is, how a person who only reports expenses signs in with a code sent by email, and how to read the caller's own Reimbursers with GET /expenses/me."
+---
+
+Expenses is where people state the expenses they paid with their own money for an Organization, to be paid back. It belongs to the Organization, not to one Entity, and a person can report expenses for any Entity their Membership reaches.
+
+## Reimbursers
+
+A **Reimburser** is a person who reports expenses in an Organization. A Superadmin grants one with the [Onboarding API](/api-reference/onboarding#reimbursers). Each Reimburser states:
+
+- **Organization.** The Organization of the Membership it's linked to. A User has at most one Reimburser per Organization.
+- **Partner.** The [Partner](/api-reference/partners) the person is paid back as. It held [Bank Details](/api-reference/partners#bank-details) when it was linked.
+- **Default Entity.** The Entity their expense reports start on. It's always one the Membership's [Entity Scope](/api-reference/overview#entity-scope) reaches.
+
+Any Membership can hold a Reimburser link, whatever its Role. A person who only reports expenses holds Memberships of Role `reimburser`, which reaches no books, Chat, Notifications, or Tasks. See [Access and roles](/api-reference/overview#access-and-roles).
+
+When a [Partner merge](/api-reference/partners#merge-partners) merges a Reimburser's Partner, the Reimburser is paid back as the kept Partner from then on.
+
+## Sign in with an email code
+
+A User whose every Membership has the Role `reimburser` signs in with a 6-digit code sent to their email, with no password and no second factor. Any other User, including a Superadmin and a User who set up an authenticator app, signs in with a password and two-step verification.
+
+<Steps>
+  <Step title="Ask for a code">
+    ```bash
+    curl -X POST "https://api.sintropix.com/api/auth/email-otp/send-verification-otp" \
+      -H "Content-Type: application/json" \
+      -d '{ "email": "ana.perez@example.com", "type": "sign-in" }'
+    ```
+
+    The answer is `200` for every email, so it doesn't tell whether the email belongs to a User. Sintropix sends the code only to a User who signs in by email code. The email is in the User's language, and its subject starts with the code. Any `type` other than `sign-in` returns `400`.
+  </Step>
+  <Step title="Sign in with the code">
+    ```bash
+    curl -X POST "https://api.sintropix.com/api/auth/sign-in/email-otp" \
+      --cookie-jar cookies.txt \
+      -H "Content-Type: application/json" \
+      -d '{ "email": "ana.perez@example.com", "otp": "123456" }'
+    ```
+
+    A right code starts a session. The code expires after 10 minutes and works once. After 3 wrong codes, it stops working: ask for a new one. A wrong code, or an email that doesn't sign in by code, answers `400` with `INVALID_OTP`.
+  </Step>
+</Steps>
+
+Code sign-ins count against the same per-email limit as password sign-ins. See [Rate Limits](/api-reference/overview#rate-limits).
+
+### What an email-code session reaches
+
+An email-code session has a single factor, so it reaches only these routes:
+
+- [`GET /api/expenses/me`](#get-/expenses/me)
+- [`POST /api/feedback`](/api-reference/feedback)
+- Signing out
+
+Every other route answers `403` with `TWO_FACTOR_REQUIRED`.
+
+## GET `/expenses/me`
+
+List the caller's own Reimbursers, one per Organization where they report expenses. Use it to show the person where they can report expenses, who they're paid back as, and the Entities they can pick.
+
+This route needs a signed-in session, of any Role, including an email-code session. A request with an API key or an OAuth access token returns `403` with `PERMISSION_DENIED_ERROR`.
+
+**Response** `200`: an array of Reimbursers.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `organization` | object | `{ id, name }` of the Organization. |
+| `partner` | object | `{ id, name }` of the Partner the person is paid back as. |
+| `defaultEntityId` | UUID | The Entity their expense reports start on. |
+| `entities` | array | The Entities the Membership reaches, each `{ id, name, currency }`. `currency` is the Entity's functional currency. |
+
+A caller who holds no Reimburser in any Organization gets `404` with `REIMBURSER_NOT_FOUND_ERROR`.
+
+```bash
+curl "https://api.sintropix.com/api/expenses/me" \
+  --cookie cookies.txt
+```
+
+```json
+[
+  {
+    "organization": { "id": "7c1e4b2a-3d5f-4a6b-8c9d-0e1f2a3b4c5d", "name": "Grupo Acme" },
+    "partner": { "id": "5b8e2f1a-4c3d-4e6f-9a1b-2c3d4e5f6a7b", "name": "Ana Perez" },
+    "defaultEntityId": "3f6b2c1d-8e4a-4b7c-9d2e-5a1f0c3b7e68",
+    "entities": [
+      { "id": "3f6b2c1d-8e4a-4b7c-9d2e-5a1f0c3b7e68", "name": "Acme Chile SpA", "currency": "CLP" },
+      { "id": "9a2d4c6e-1b3f-4a5c-8d7e-6f0a1b2c3d4e", "name": "Acme US Inc.", "currency": "USD" }
+    ]
+  }
+]
+```

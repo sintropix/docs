@@ -61,11 +61,13 @@ El acceso a una Entidad proviene de una **Membresía de Organización**. Una [Or
 | `staff` | Sí | Sí | Sí |
 | `client` | Sí | Sí | No |
 | `viewer` | Sí | No | No |
+| `reimburser` | No | No | No |
 
 - **Leer** cubre las solicitudes `GET` sobre rutas de Entidad y sobre los datos que comparte la Organización, incluido el [Audit Trail](/api-reference/audit-trail) de la Organización. **Escribir** cubre `POST`, `PUT`, `PATCH` y `DELETE`.
 - **Trabajo de Sintropix** cubre las rutas reservadas al equipo contable: credenciales, automatizaciones, [Agent Channels](/api-reference/agent-channels) y la [sincronización de tipos de cambio](/api-reference/fx-rates).
 - Las [Tareas](/api-reference/tasks) están abiertas a `staff` y `client`, que las leen y trabajan de la misma forma. Un `viewer` no puede acceder a ellas.
-- Todos los Roles, incluido `viewer`, leen y escriben en el Chat de la Organización, y leen y marcan sus propias [Notificaciones](/api-reference/notifications).
+- Todos los Roles salvo `reimburser`, incluido `viewer`, leen y escriben en el Chat de la Organización, y leen y marcan sus propias [Notificaciones](/api-reference/notifications).
+- Un `reimburser` solo rinde sus propios gastos en [Expenses](/api-reference/expenses). No lee los libros, ni tiene Chat, Notificaciones ni Tareas. Cualquier Rol puede rendir gastos cuando un Superadmin vincula su Membresía a un Partner. Consulta [Reimbursers](/api-reference/onboarding#reimbursers).
 - Leer el correo de las cuentas de [Gmail, Outlook y Casilla de correo](/api-reference/integrations#read-email) de la Organización es más que leer sus libros: `staff` y `client` pueden, `viewer` no.
 - Una Entidad fuera de tus Organizaciones devuelve `404`. Una acción que tu Rol no permite devuelve `403` con `PERMISSION_DENIED_ERROR`.
 - Ningún Rol es global. Un Usuario sin Membresía en una Organización no puede acceder a sus Entidades, sin importar el Rol que tenga en otras.
@@ -218,7 +220,7 @@ Si un error parece incorrecto, una respuesta te confunde o la API no puede hacer
 
 Cada clave de API está limitada a **25.000 solicitudes por hora** en una ventana deslizante. Superar el límite devuelve `429`; no existe un contrato de encabezados `X-RateLimit-*` en la respuesta.
 
-Los inicios de sesión con contraseña también tienen un límite por correo, sin importar desde qué direcciones IP lleguen. Después de 10 intentos con el mismo correo dentro de los 15 minutos siguientes al primero, el siguiente inicio de sesión responde `429` con `SIGN_IN_THROTTLED_ERROR` hasta que terminen esos 15 minutos. El encabezado `X-Retry-After` indica los segundos que faltan. Un inicio de sesión con la contraseña correcta reinicia el conteo. Un correo sin cuenta en Sintropix tiene el mismo límite, así que la respuesta no revela si la cuenta existe.
+Los inicios de sesión también tienen un límite por correo, sin importar desde qué direcciones IP lleguen. Los inicios con contraseña y los [inicios con código por correo](/api-reference/expenses#sign-in-with-an-email-code) cuentan juntos. Después de 10 intentos con el mismo correo dentro de los 15 minutos siguientes al primero, el siguiente inicio de sesión responde `429` con `SIGN_IN_THROTTLED_ERROR` hasta que terminen esos 15 minutos. El encabezado `X-Retry-After` indica los segundos que faltan. Un inicio de sesión con la contraseña o el código correctos reinicia el conteo. Un correo sin cuenta en Sintropix tiene el mismo límite, así que la respuesta no revela si la cuenta existe.
 
 El correo para restablecer la contraseña solo se envía a un Usuario que usa una aplicación de autenticación. Un Usuario que recibe su código de inicio de sesión por correo, o que aún no activó la verificación en dos pasos, no recibe ningún correo: el equipo de Sintropix le envía un enlace nuevo. Un Usuario recibe como máximo 3 correos para restablecer la contraseña por hora. Una solicitud que no envía correo, por cualquiera de esos motivos o porque la dirección no existe, responde lo mismo que cualquier otra.
 

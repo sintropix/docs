@@ -141,7 +141,7 @@ Each **envelope**:
 | `occurredAt` | ISO datetime | When the request was processed. |
 | `requestId` | string | Server-generated unique id for the request. |
 | `actorUserId` | UUID or `null` | The authenticated user, when there was one. |
-| `actor` | object or `null` | `{ id, name, role, deleted }` of the authenticated user, as they were at the write. `role` is the user's Membership Role in the Organization of the write (`staff`, `client`, or `viewer`), or `null` when they held no Membership there. `deleted` is `true` when a Superadmin has [deleted the user](/api-reference/onboarding#delete-/onboarding/users/userid) since. |
+| `actor` | object or `null` | `{ id, name, role, deleted }` of the authenticated user, as they were at the write. `role` is the user's Membership Role in the Organization of the write (`staff`, `client`, `viewer`, or `reimburser`), or `null` when they held no Membership there. `deleted` is `true` when a Superadmin has [deleted the user](/api-reference/onboarding#delete-/onboarding/users/userid) since. |
 | `credentialType` | enum | `session`, `api_key`, `oauth`, `run_assertion`, or `system`. `oauth` marks a write made by a [connected app](/guides/connected-apps) with an OAuth access token. `run_assertion` marks a write made by a Run of an Automation. See [Automation Runs](#automation-runs). |
 | `apiKeyId` | UUID or `null` | The API key used, for `api_key` requests. |
 | `connectedAppClientId` | string or `null` | The OAuth `client_id` of the connected app, for `oauth` requests. |
