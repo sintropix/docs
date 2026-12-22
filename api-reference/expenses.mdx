@@ -329,7 +329,7 @@ A report pays back in its **Payout Currency**. It starts as the functional curre
 These routes reach only your own reports, in an Organization where you hold a Reimburser. Any Role can use them, including an [email-code session](#sign-in-with-an-email-code). Another person's report reads as not found.
 
 <Note>
-In the Expenses app, select loose Expenses on home and tap **Crear informe con N gastos**. Home lists your reports under **Informes**, each with its number, status, number of expenses, and total. The report's screen shows its status, **Empresa** when you report for more than one Entity, **Moneda de pago**, which you can change while it's a draft, the total, **Lo que falta**, and its Expenses. It offers the one move its status allows: **Enviar**, **Retirar**, or **Reenviar**. A draft also offers **Eliminar informe**, which discards it and makes its Expenses loose again. A returned or rejected report shows the reviewer's reason and note first.
+In the Expenses app, select loose Expenses on home and tap **Crear informe con N gastos**. Home lists your reports under **Informes**, each with its number, status, number of expenses, and total. The report's screen shows its status, **Empresa** when you report for more than one Entity, **Moneda de pago**, which you can change while it's a draft, the total, **Lo que falta**, and its Expenses. It offers the one move its status allows: **Enviar**, **Retirar**, or **Reenviar**. A draft also offers **Eliminar informe**, which discards it and makes its Expenses loose again. A returned or rejected report shows the reviewer's reason and note first. A [paid](#paid-reports) report shows **Pagado** and **Pagado el** with its date, in the list and on its screen, and each Expense of an approved report shows **Pagado** or **Por pagar**.
 </Note>
 
 ### Statuses
@@ -339,7 +339,7 @@ In the Expenses app, select loose Expenses on home and tap **Crear informe con N
 | `draft` | You're building it. You can add and remove Expenses, change its Entity or Payout Currency, submit it, or discard it. Every report starts here. |
 | `submitted` | Sent for review. Its Expenses are [frozen](#frozen-expenses). You can withdraw it back to `draft` until it's decided. An admin approves, returns, or rejects it, and can move it to another Entity first. |
 | `changes_requested` | Returned to you with a reason and a note. Fix its Expenses, add or remove some, then resubmit it. |
-| `approved` | Approved to be paid back. Final. Each of its Expenses is recorded as a [Reimbursement](/api-reference/reimbursements#reimbursements-from-expense-reports) of the report's Entity. |
+| `approved` | Approved to be paid back. Final. Each of its Expenses is recorded as a [Reimbursement](/api-reference/reimbursements#reimbursements-from-expense-reports) of the report's Entity. Once every one is paid, the report reads as [paid](#paid-reports). |
 | `rejected` | Rejected with a reason and a note. Final. |
 | `discarded` | You discarded the draft. Its Expenses are loose again. Final, and left out of the list. |
 
@@ -369,6 +369,15 @@ Each action works only from these statuses. Any other status returns `409` with 
 
 A report is never deleted. A discarded report keeps its number and its history.
 
+### Paid reports
+
+An `approved` report is **paid** once the Entity has paid back every one of its Expenses. Paid isn't a `status`: the report stays `approved`, and its `paidOn` field carries the date. Both apps show it as **Pagado**.
+
+- An Expense is paid when its [Reimbursement](/api-reference/reimbursements#the-reimbursement-object) is: its `paymentStatus` is `paid`, once a [Payment Batch](/api-reference/payment-batches) payment is matched to it. Its `paidOn` is that Reimbursement's `paymentDate`.
+- The report's `paidOn` is the latest `paidOn` of its Expenses. It's `null` while any Expense is unpaid, so a partly paid report reads as `approved`.
+- An Expense whose Reimbursement is `excluded` is never paid, so its report never reads as paid.
+- Undoing a payment's match makes its Expense unpaid again, and the report goes back to `approved` with `paidOn` set to `null`.
+
 ### Frozen expenses
 
 An Expense of a `submitted`, `approved`, or `rejected` report is **frozen**. You can't edit it, delete it, or add a file to it: each of these returns `409` with `EXPENSE_FROZEN_ERROR`. Removing it from the report returns `409` with `EXPENSE_REPORT_ACTION_NOT_ALLOWED_ERROR`. The `expenseReportStatus` field of the Expense tells you whether it's frozen.
@@ -397,7 +406,8 @@ Every route that reads or changes one report answers it in this shape.
 | `decisionNote` | string or null | The reviewer's note, set with `decisionReasonCode`. |
 | `expenseCount` | integer | How many Expenses it holds. |
 | `total` | integer | The sum of its Expenses' `payoutAmount`, in minor units of `payoutCurrency`. An Expense with no amount adds nothing. |
-| `expenses` | array | Its [Expenses](#the-expense-object), oldest first, each with its Missing Items. |
+| `paidOn` | date (`YYYY-MM-DD`) or null | When the report was [paid](#paid-reports): the latest payment date of its Expenses. `null` until every Expense is paid, and always `null` unless the report is `approved`. |
+| `expenses` | array | Its [Expenses](#the-expense-object), oldest first, each with its Missing Items and `paidOn`, the date its Reimbursement was paid, or `null` while it's unpaid. |
 | `missingItems` | array | What the report still needs before you can submit it. See [Missing Items](#missing-items). |
 | `transitions` | array | Its history, oldest first. See below. |
 | `createdAt`, `updatedAt` | ISO datetime | When it was created and last changed. |
@@ -611,11 +621,11 @@ An Expense Report Admin reads the Expense Reports each Entity pays back, and dec
 
 <AppLink
   url="https://app.sintropix.com/{entityId}/expense-reports"
-  note="Informes, in the Rendiciones group of the sidebar. It opens in Por revisar, oldest submission first. The view parameter picks another view: returned (Devueltos), approved (Aprobados), rejected (Rechazados), or all (Todos). userId and payoutCurrency narrow it by Persona and Moneda. Open a report at /{entityId}/expense-reports/{expenseReportId}. Informes appears in the sidebar once the Organization has a Reimburser."
+  note="Informes, in the Rendiciones group of the sidebar. It opens in Por revisar, oldest submission first. The view parameter picks another view: returned (Devueltos), approved (Aprobados), rejected (Rechazados), or all (Todos). userId, payoutCurrency, and accountingState narrow it by Persona, Moneda, and Estado contable (Filtros). Open a report at /{entityId}/expense-reports/{expenseReportId}. Informes appears in the sidebar once the Organization has a Reimburser."
 />
 
 <Note>
-In the ERP app, a report's page shows its status, the person, the Entity, the total, its Expenses with a preview of each receipt, its Missing Items, and its activity. A rate the Reimburser typed is marked **editada**, with the suggested rate on hover. **Aprobar**, **Devolver**, **Rechazar**, and **Cambiar sociedad** sit in the header of a report that's **Por revisar**, and in the menu of its row. Once the report is approved, the **Contabilidad** column shows each Expense's Reimbursement: a link to **Rendición N.º** with its number, and **Contabilizado**, **Por revisar** with what it waits for, such as **Período cerrado** or **Dimensión requerida**, or **Excluido**.
+In the ERP app, a report's page shows its status, the person, the Entity, the total, its Expenses with a preview of each receipt, its Missing Items, and its activity. A rate the Reimburser typed is marked **editada**, with the suggested rate on hover. **Aprobar**, **Devolver**, **Rechazar**, and **Cambiar sociedad** sit in the header of a report that's **Por revisar**, and in the menu of its row. Once the report is approved, the **Contabilidad** column shows each Expense's Reimbursement: a link to **Rendición N.º** with its number, and **Contabilizado**, **Por revisar** with what it waits for, such as **Período cerrado** or **Dimensión requerida**, or **Excluido**. The **Pago** column, before **Contabilidad**, shows **Pagado el** with the date or **Por pagar**. A [paid](#paid-reports) report shows **Pagado** as its status, in the list and on its page. To find the approved reports that still wait on review, pick **Aprobados** and set **Filtros → Estado contable** to **Por revisar**.
 </Note>
 
 <Steps>
@@ -703,10 +713,11 @@ List the Entity's submitted and decided reports, by view.
 | `view` | string | No | `to_review` (default): `submitted` reports, oldest submission first. `returned`, `approved`, `rejected`: reports in `changes_requested`, `approved`, or `rejected`, newest first. `all`: every one of these, newest first. |
 | `userId` | UUID | No | Keep only the reports of this person. |
 | `payoutCurrency` | string | No | Keep only the reports in this Payout Currency, such as `CLP`. |
+| `accountingState` | string | No | Keep only the `approved` reports in this accounting state. `paid`: every Expense is [paid](#paid-reports). `needs_review`: not paid, and at least one Expense's Reimbursement waits in review. `booked`: neither of these. Reports in any other status are left out. |
 | `limit` | integer | No | Page size, 1 to 100. Default `50`. |
 | `cursor` | string | No | The `nextCursor` of the previous page. |
 
-**Response** `200`: `{ expenseReports, nextCursor }`. Each report carries every field of [the object](#the-expense-report-object) except `expenses`, `missingItems`, and `transitions`, plus `reimburser`: `{ name, email }` of the person who states it. `nextCursor` is `null` on the last page.
+**Response** `200`: `{ expenseReports, nextCursor }`. Each report carries every field of [the object](#the-expense-report-object) except `expenses`, `missingItems`, and `transitions`, plus `reimburser`: `{ name, email }` of the person who states it. Each one carries `paidOn`. `nextCursor` is `null` on the last page.
 
 ```bash
 curl "https://api.sintropix.com/api/entities/$ENTITY_ID/expense-reports?view=to_review" \
@@ -722,7 +733,7 @@ It carries every field of [the Expense Report object](#the-expense-report-object
 | Field | Type | Description |
 | --- | --- | --- |
 | `reimburser` | object | `{ name, email }` of the person who states it. |
-| `expenses` | array | Its [Expenses](#the-expense-object), oldest first, each with its Missing Items and `reimbursement`. |
+| `expenses` | array | Its [Expenses](#the-expense-object), oldest first, each with its Missing Items and `reimbursement`, which carries its payment in place of `paidOn`. |
 | `expenses[].reimbursement` | object or null | Where the Expense stands in the books, once the report is approved. `null` before. See below. |
 | `transitions` | array | Its history, oldest first. Each transition also carries `actor`, `{ name, email }` of who made the move, and `entityName`, the report's Entity after it. |
 
@@ -736,6 +747,8 @@ It carries every field of [the Expense Report object](#the-expense-report-object
 | `status` | string | `needs_review`, `booked`, or `excluded`. See [Reimbursement statuses](/api-reference/reimbursements#statuses). |
 | `reviewFlags` | array | Why it waits in review, such as `period_locked` or `dimension_required`. See [Review flags](/api-reference/reimbursements#review-flags). |
 | `ledgerLockDate` | date (`YYYY-MM-DD`) or null | The Entity's [ledger lock date](/api-reference/entities#patch-/api/entities/entityid/ledger-lock-date), which a `period_locked` flag waits on. |
+| `paid` | boolean | Whether the Reimbursement is paid. |
+| `paidOn` | date (`YYYY-MM-DD`) or null | When it was paid. `null` while it's unpaid. |
 
 `GET /api/entities/:entityId/expense-reports/:expenseReportId/expenses/:expenseId/attachments/:attachmentId/url` answers `{ url }`, a temporary link to download one of the report's receipt files.
 

@@ -18,7 +18,7 @@ A Reimbursement moves through three phases:
 
 1. **Review.** Sintropix books it as soon as it's recorded, unless something keeps it from booking. Then it waits in review, with [review flags](#review-flags) that say why. You fix what a flag names and book it, or exclude it.
 2. **Booked.** Its booking posts one Ledger Entry. Its credit to the **Rendición por pagar** account, with the person as Partner, is the Reimbursement's Control Line. See [What booking posts](#what-booking-posts).
-3. **Paid.** You pay it from a [Payment Batch](/api-reference/payment-batches), like any payable. It's a payable to plan from the moment it's recorded, booked or not, unless it's excluded. Its `paymentStatus` reads from the Allocations of its Control Line.
+3. **Paid.** You pay it from a [Payment Batch](/api-reference/payment-batches), like any payable. It's a payable to plan from the moment it's recorded, booked or not, unless it's excluded. Its `paymentStatus` and `paymentDate` read from the Allocations of its Control Line.
 
 <AppLink
   url="https://app.sintropix.com/{entityId}/reimbursements"
@@ -257,6 +257,7 @@ A `viewer` who writes receives `403` with `PERMISSION_DENIED_ERROR`. See [Access
 | `feedDivergence` | object or null | What the tool now says differently about a `booked` or `excluded` Reimbursement its Feed landed: `{ detectedAt, withdrawn, fields, dismissedAt }`. `null` when nothing differs. See [Feed Divergence](/api-reference/reimbursement-feeds#feed-divergence). |
 | `bookingEntryId`, `controlLineId`, `controlAccountId` | uuid or null | The booking entry, its Control Line, and the Rendición por pagar account it credits. All three set when `booked`, all `null` otherwise. |
 | `paymentStatus` | `paid` \| `partial` \| `unpaid` \| null | How much of the Control Line is settled. `null` until booked. |
+| `paymentDate` | date (`YYYY-MM-DD`) or null | When it was paid: the latest date of the payments matched to its Control Line. Set only while `paymentStatus` is `paid`, so an unmatch that reopens it clears it. |
 | `openAmount` | integer or null | What is still owed to the person, in minor units of `currency`. `null` until booked. |
 | `attachmentCount` | integer | How many files are attached. |
 | `createdAt`, `updatedAt` | ISO datetime | Row timestamps. |
