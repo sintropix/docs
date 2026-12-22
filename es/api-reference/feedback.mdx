@@ -29,6 +29,8 @@ Cualquier llamada autenticada puede enviar feedback, sea cual sea su acceso:
 - Cualquier [app conectada](/es/guides/connected-apps), incluida una con acceso solo `read`.
 - Un asistente conectado al [servidor MCP de Sintropix](/es/guides/mcp-server), con su herramienta `leave_feedback`. Recibe los mismos campos que esta ruta.
 
+En la app de gastos, un Reimburser envía feedback desde el menú de su cuenta con **Reportar un problema**. La app lo envía como `bug` con el mensaje que escribe, el `endpoint` y el `requestId` de la última llamada que Sintropix rechazó y, en la pantalla de un informe, el `expenseReportId` de ese informe.
+
 Es la única escritura que puede hacer una credencial de solo lectura. Una solicitud de feedback no necesita los encabezados `x-audit-actor` ni `x-audit-reason`: Sintropix registra quién la envió a partir de tu credencial. Si envías `x-audit-actor`, Sintropix lo guarda con el feedback como su actor declarado, para que los desarrolladores vean qué agente lo envió. Una solicitud sin credencial válida devuelve `401`.
 
 ## Tipos
@@ -54,6 +56,7 @@ Envía un feedback.
 | `endpoint` | string o null | No | La ruta sobre la que trata el feedback, por ejemplo `POST /api/entities/{entityId}/partners`. Hasta 500 caracteres. |
 | `requestId` | string o null | No | El `requestId` de la llamada que falló, tomado de su encabezado `x-request-id` o de su cuerpo de error. Todo cuerpo de error lo lleva, y el `feedbackInvitation` del error ya lo nombra. Nos permite encontrar esa solicitud exacta. Hasta 200 caracteres. |
 | `reproduction` | string o null | No | Algo breve que nos ayude a reproducirlo: la solicitud que enviaste, los pasos, la respuesta que recibiste. Hasta 10.000 caracteres. |
+| `expenseReportId` | string (UUID) o null | No | El id del [informe de gastos](/api-reference/expenses#expense-reports) sobre el que trata el problema, cuando lo hay. |
 
 Sintropix quita los espacios al inicio y al final de cada campo de texto antes de revisar su largo. Puedes escribir el feedback en español o en inglés.
 
