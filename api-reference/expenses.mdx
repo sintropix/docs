@@ -1,7 +1,7 @@
 ---
-title: "Sintropix Expenses API: Reimbursers, Email-Code Sign-In, and Expenses"
+title: "Sintropix Expenses API: Reimbursers, Email-Code Sign-In, Expenses, and Expense Reports"
 sidebarTitle: "Expenses"
-description: "Who a Reimburser is, how a person who only reports expenses signs in with a code sent by email, how to read the caller's own Reimbursers, and how to capture an Expense from a receipt photo, fill what it misses, list, and delete it."
+description: "Who a Reimburser is, how a person who only reports expenses signs in with a code sent by email, how to read the caller's own Reimbursers, how to capture an Expense from a receipt photo and fill what it misses, and how to group Expenses into an Expense Report and submit it."
 ---
 
 Expenses is where people state the expenses they paid with their own money for an Organization, to be paid back. It belongs to the Organization, not to one Entity, and a person can report expenses for any Entity their Membership reaches.
@@ -52,6 +52,7 @@ An email-code session has a single factor, so it reaches only these routes:
 
 - [`GET /api/expenses/me`](#get-/expenses/me)
 - Every route of your own [Expenses](#expenses), under `/api/organizations/:organizationId/expenses`
+- Every route of your own [Expense Reports](#expense-reports), under `/api/organizations/:organizationId/expense-reports`
 - [`GET /api/currencies`](/api-reference/reference-data#get-/currencies)
 - [`POST /api/feedback`](/api-reference/feedback)
 - Signing out
@@ -104,7 +105,7 @@ curl "https://api.sintropix.com/api/expenses/me" \
 
 ## Expenses
 
-An **Expense** is one receipt a Reimburser paid and wants back. It holds only what the receipt says: the date, the amount and its currency, what it was for, the merchant, and the receipt file. It belongs to the Organization and to your Reimburser there, not to an Entity, and it names no payout yet.
+An **Expense** is one receipt a Reimburser paid and wants back. It holds only what the receipt says: the date, the amount and its currency, what it was for, the merchant, and the receipt file. It belongs to the Organization and to your Reimburser there, not to an Entity. An Expense in no [Expense Report](#expense-reports) is **loose**. It names a payout only once it joins a report.
 
 An Expense exists as soon as its receipt file is saved. Every other fact can come later, so a new Expense is usually incomplete. Each Expense answers with its [Missing Items](#missing-items), the facts it still needs.
 
@@ -113,7 +114,7 @@ These routes reach only your own Expenses, in an Organization where you hold a R
 The receipt files of an Expense are held by your Reimburser's default Entity, so its [attachment records](/api-reference/attachments) carry that `entityId`.
 
 <Note>
-In the Expenses app, **Agregar gasto** takes a photo of the receipt and saves the Expense at once. The Expense's screen lists **Lo que falta**, and each field saves when you leave it. Tap an item of the list to go to its field. Home lists the Expenses under **Gastos sin informe**, each with **Faltan N datos** or **Completo**. When you report expenses in more than one Organization, pick one in the account menu.
+In the Expenses app, **Agregar gasto** takes a photo of the receipt and saves the Expense at once. The Expense's screen lists **Lo que falta**, and each field saves when you leave it. Tap an item of the list to go to its field. Home lists the loose Expenses under **Gastos sin informe**, each with **Faltan N datos** or **Completo**. When you report expenses in more than one Organization, pick one in the account menu.
 </Note>
 
 ### The Expense object
@@ -133,6 +134,10 @@ In the Expenses app, **Agregar gasto** takes a photo of the receipt and saves th
 | `receiptCurrency` | string or null | ISO currency code the receipt states. |
 | `receiptAmount` | integer or null | The amount the receipt states, in minor units of `receiptCurrency`. Always positive when set. |
 | `capturedVia` | `app` \| `whatsapp` \| `email` | How the Expense was captured. Expenses created through these routes are `app`. |
+| `expenseReportId` | UUID or null | The [Expense Report](#expense-reports) that holds it. `null` while it's loose. |
+| `expenseReportStatus` | string or null | The [status](#statuses) of that report. `null` while it's loose. |
+| `payoutCurrency` | string or null | The report's Payout Currency. `null` while it's loose. |
+| `payoutAmount` | integer or null | What the report pays back for it, in minor units of `payoutCurrency`. It's the `receiptAmount`, and it's `null` while the Expense is loose or states no amount. |
 | `attachments` | array | The receipt files, as [attachment records](/api-reference/attachments#confirm-an-upload). |
 | `missingItems` | array | What the Expense still needs, each `{ expenseId, field }`. Empty when it's complete. See [Missing Items](#missing-items). |
 | `createdAt`, `updatedAt` | ISO datetime | When it was created and last changed. |
@@ -150,9 +155,11 @@ A Missing Item names one fact an Expense still needs before it can be submitted 
 | `merchant_name` | `merchantName` is empty. |
 | `merchant_tax_id` | The `receiptKind` is `invoice` and `merchantTaxId` is empty. |
 | `document_number` | The `receiptKind` is `invoice` and `documentNumber` is empty. |
-| `category` | Your default Entity has Reimbursement Categories, and `categoryId` is empty or isn't one of them. |
+| `category` | The Entity that pays the Expense back has Reimbursement Categories, and `categoryId` is empty or isn't one of them. |
 
-When your default Entity has no categories, `category` is never missing. Read each Entity's categories from [`GET /expenses/me`](#get-/expenses/me).
+The Entity that pays a loose Expense back is your default Entity. For an Expense in a report, it's the report's Entity. When that Entity has no categories, `category` is never missing. Read each Entity's categories from [`GET /expenses/me`](#get-/expenses/me).
+
+An [Expense Report](#expense-reports) lists the Missing Items of all its Expenses. It adds one of its own, `{ "expenseId": null, "field": "expenses" }`, when it holds no Expense.
 
 ### Capture an Expense from a receipt
 
@@ -196,7 +203,7 @@ When your default Entity has no categories, `category` is never missing. Read ea
 
 An `id` that another Expense already holds returns `409` with `EXPENSE_ALREADY_EXISTS_ERROR`. A file that wasn't uploaded, or doesn't pass the type and size checks, is refused with the [attachment errors](/api-reference/attachments#error-codes).
 
-To add another file to an Expense, presign and upload it the same way, then call `POST /api/organizations/:organizationId/expenses/:expenseId/attachments/confirm` with `{ attachmentId, filename }`. It answers the Expense. `GET /api/organizations/:organizationId/expenses/:expenseId/attachments/:attachmentId/url` answers `{ url }`, a temporary link to download the file.
+To add another file to an Expense, presign and upload it the same way, then call `POST /api/organizations/:organizationId/expenses/:expenseId/attachments/confirm` with `{ attachmentId, filename }`. It answers the Expense. A [frozen](#frozen-expenses) Expense takes no new file, and returns `409` with `EXPENSE_FROZEN_ERROR`. `GET /api/organizations/:organizationId/expenses/:expenseId/attachments/:attachmentId/url` answers `{ url }`, a temporary link to download the file.
 
 ### PATCH `/organizations/:organizationId/expenses/:expenseId`
 
@@ -212,7 +219,7 @@ Fill or correct what an Expense says. Send only the fields you change. Send `nul
 | `merchantTaxId` | string or null | The merchant's tax ID. |
 | `documentNumber` | string or null | The receipt's document number. |
 | `receiptCurrency` | string or null | ISO currency code the receipt states. |
-| `receiptAmount` | integer or null | The amount in minor units of `receiptCurrency`, such as `12990` for CLP 12.990 or `1250` for USD 12.50. Positive. |
+| `receiptAmount` | integer or null | The amount in minor units of `receiptCurrency`, such as `12990` for CLP 12.990 or `1250` for USD 12.50. Positive, and at most `1000000000000`. |
 
 - `purpose`, `merchantName`, `merchantTaxId`, and `documentNumber` are trimmed, and must be 1 to 500 characters when you send them.
 - Send `receiptAmount` and `receiptCurrency` together. An amount needs a currency, but you can clear the amount and keep the currency.
@@ -220,6 +227,9 @@ Fill or correct what an Expense says. Send only the fields you change. Send `nul
 - A `categoryId` of no Entity of the Organization returns `404` with `EXPENSE_CATEGORY_NOT_FOUND_ERROR`.
 - A `receiptCurrency` Sintropix doesn't know returns `400` with `EXPENSE_CURRENCY_UNKNOWN_ERROR`. Read the codes from [`GET /api/currencies`](/api-reference/reference-data#get-/currencies).
 - A future `expenseDate` is accepted, and listed as a Missing Item until it's today or earlier.
+- An Expense in a report states its receipt in the report's Payout Currency. Any other `receiptCurrency` returns `409` with `EXPENSE_RECEIPT_CURRENCY_NOT_PAYOUT_CURRENCY_ERROR`.
+- An Expense of a report that's `submitted`, `approved`, or `rejected` is [frozen](#frozen-expenses), and returns `409` with `EXPENSE_FROZEN_ERROR`.
+- An Expense of a `changes_requested` report keeps its file, date, and amount. Clearing `expenseDate` or `receiptAmount` returns `409` with `EXPENSE_REPORT_INCOMPLETE_ERROR`.
 
 **Response** `200`: the Expense, with its Missing Items.
 
@@ -267,7 +277,7 @@ curl -X PATCH "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expe
 
 ### GET `/organizations/:organizationId/expenses`
 
-List your Expenses in the Organization, newest first.
+List your loose Expenses in the Organization, the ones in no Expense Report, newest first. Read the Expenses of a report from [the report](#get-/organizations/organizationid/expense-reports/expensereportid).
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -276,11 +286,13 @@ List your Expenses in the Organization, newest first.
 
 **Response** `200`: `{ expenses, nextCursor }`. `expenses` is an array of Expenses with their Missing Items. `nextCursor` is `null` on the last page. A `cursor` that isn't one of your Expenses returns `404` with `EXPENSE_NOT_FOUND_ERROR`.
 
-`GET /api/organizations/:organizationId/expenses/:expenseId` reads one Expense.
+`GET /api/organizations/:organizationId/expenses/:expenseId` reads one Expense, loose or in a report.
 
 ### DELETE `/organizations/:organizationId/expenses/:expenseId`
 
 Delete an Expense and its receipt files for good. **Response** `200`: the Expense as it was before the delete.
+
+You can delete a loose Expense, or one of a `draft` or `changes_requested` report. A [frozen](#frozen-expenses) Expense returns `409` with `EXPENSE_FROZEN_ERROR`. The last Expense of a `changes_requested` report can't be deleted: it returns `409` with `EXPENSE_REPORT_INCOMPLETE_ERROR`, and its Missing Item is `expenses`.
 
 ### Errors
 
@@ -291,5 +303,213 @@ Delete an Expense and its receipt files for good. **Response** `200`: the Expens
 | `400` | `EXPENSE_CURRENCY_UNKNOWN_ERROR` | `{ currency }` | The currency isn't in the [Currency catalog](/api-reference/reference-data#get-/currencies). |
 | `409` | `EXPENSE_ALREADY_EXISTS_ERROR` | `{ expenseId }` | An Expense already holds this id. |
 | `404` | `REIMBURSER_NOT_FOUND_ERROR` | `{ userId }` | You hold no Reimburser in the Organization. |
+| `409` | `EXPENSE_FROZEN_ERROR` | `{ expenseId, expenseReportId, expenseReportStatus }` | The Expense's report is `submitted`, `approved`, or `rejected`. See [Frozen expenses](#frozen-expenses). |
+| `409` | `EXPENSE_RECEIPT_CURRENCY_NOT_PAYOUT_CURRENCY_ERROR` | `{ expenseId, receiptCurrency, payoutCurrency }` | The Expense is in a report, and the receipt currency isn't the report's Payout Currency. |
+| `409` | `EXPENSE_REPORT_INCOMPLETE_ERROR` | `{ expenseReportId, missingItems }` | The change would leave a `changes_requested` report without an Expense, or an Expense of it without its file, date, or amount. |
 
-A Superadmin can't revoke a Membership whose Reimburser holds Expenses. See [`DELETE /onboarding/users/:userId/memberships/:organizationId`](/api-reference/onboarding#delete-/onboarding/users/userid/memberships/organizationid).
+A Superadmin can't revoke a Membership whose Reimburser holds Expenses or Expense Reports, and can't delete a User who holds them. See [`DELETE /onboarding/users/:userId/memberships/:organizationId`](/api-reference/onboarding#delete-/onboarding/users/userid/memberships/organizationid).
+
+## Expense Reports
+
+An **Expense Report** groups Expenses that one Reimburser asks to be paid back together, by one Entity. It's the only thing in Expenses that has a status: you build it as a `draft`, submit it, and an administrator of the Organization decides it. Each report gets a `number` that's unique in the Organization and is never reused.
+
+A report pays back in its **Payout Currency**, the functional currency of the Entity it was created on. The Payout Currency stays when a draft changes Entity. For now, every Expense in a report must state its receipt in the Payout Currency, and the report pays back each Expense's `receiptAmount`.
+
+These routes reach only your own reports, in an Organization where you hold a Reimburser. Any Role can use them, including an [email-code session](#sign-in-with-an-email-code). Another person's report reads as not found.
+
+<Note>
+In the Expenses app, select loose Expenses on home and tap **Crear informe con N gastos**. Home lists your reports under **Informes**, each with its number, status, number of expenses, and total. The report's screen shows its status, **Empresa** when you report for more than one Entity, **Moneda de pago**, the total, **Lo que falta**, and its Expenses. It offers the one move its status allows: **Enviar**, **Retirar**, or **Reenviar**. A draft also offers **Eliminar informe**, which discards it and makes its Expenses loose again. A returned or rejected report shows the reviewer's reason and note first.
+</Note>
+
+### Statuses
+
+| `status` | Meaning |
+| --- | --- |
+| `draft` | You're building it. You can add and remove Expenses, change its Entity, submit it, or discard it. Every report starts here. |
+| `submitted` | Sent for review. Its Expenses are [frozen](#frozen-expenses). You can withdraw it back to `draft` until it's decided. |
+| `changes_requested` | Returned to you with a reason and a note. Fix its Expenses, add or remove some, then resubmit it. |
+| `approved` | Approved to be paid back. Final. |
+| `rejected` | Rejected with a reason and a note. Final. |
+| `discarded` | You discarded the draft. Its Expenses are loose again. Final, and left out of the list. |
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft: create
+  draft --> submitted: submit
+  submitted --> draft: withdraw
+  submitted --> changes_requested: return
+  changes_requested --> submitted: resubmit
+  submitted --> approved: approve
+  submitted --> rejected: reject
+  draft --> discarded: discard
+```
+
+Each action works only from these statuses. Any other status returns `409` with `EXPENSE_REPORT_ACTION_NOT_ALLOWED_ERROR`, and `params` name the `status` and the `action`.
+
+| `action` | Allowed from |
+| --- | --- |
+| `submit` | `draft` |
+| `withdraw` | `submitted` |
+| `resubmit` | `changes_requested` |
+| `add_expense`, `remove_expense` | `draft`, `changes_requested` |
+| `change_entity`, `discard` | `draft` |
+
+A report is never deleted. A discarded report keeps its number and its history.
+
+### Frozen expenses
+
+An Expense of a `submitted`, `approved`, or `rejected` report is **frozen**. You can't edit it, delete it, or add a file to it: each of these returns `409` with `EXPENSE_FROZEN_ERROR`. Removing it from the report returns `409` with `EXPENSE_REPORT_ACTION_NOT_ALLOWED_ERROR`. The `expenseReportStatus` field of the Expense tells you whether it's frozen.
+
+Withdrawing a submitted report, or a return to `changes_requested`, makes its Expenses editable again.
+
+### The Expense Report object
+
+Every route that reads or changes one report answers it in this shape.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | UUID | Report id. You choose it on create. |
+| `organizationId` | UUID | The Organization of the report. |
+| `userId` | UUID | The User whose Reimburser holds it. |
+| `entityId` | UUID | The Entity that pays it back. |
+| `entityName` | string | That Entity's name. |
+| `number` | integer | The report's number, unique in the Organization. |
+| `payoutCurrency` | string | ISO currency code the report pays back in. |
+| `status` | string | One of the [statuses](#statuses). |
+| `submittedAt` | ISO datetime or null | When it was last submitted or resubmitted. `null` while it's a draft. |
+| `changesRequestedAt`, `approvedAt`, `rejectedAt` | ISO datetime or null | When it was returned, approved, or rejected. At most one is set. |
+| `discardedAt` | ISO datetime or null | When it was discarded. |
+| `decidedByUserId` | UUID or null | The User who returned, approved, or rejected it. |
+| `decisionReasonCode` | string or null | Why it was returned or rejected: `missing_document`, `wrong_amount`, `wrong_date`, `not_business_expense`, `duplicate`, `illegible_document`, or `other`. |
+| `decisionNote` | string or null | The reviewer's note, set with `decisionReasonCode`. |
+
+Resubmitting clears `changesRequestedAt`, `decidedByUserId`, `decisionReasonCode`, and `decisionNote`. The return's reason and note stay in `transitions`.
+| `expenseCount` | integer | How many Expenses it holds. |
+| `total` | integer | The sum of its Expenses' `payoutAmount`, in minor units of `payoutCurrency`. An Expense with no amount adds nothing. |
+| `expenses` | array | Its [Expenses](#the-expense-object), oldest first, each with its Missing Items. |
+| `missingItems` | array | What the report still needs before you can submit it. See [Missing Items](#missing-items). |
+| `transitions` | array | Its history, oldest first. See below. |
+| `createdAt`, `updatedAt` | ISO datetime | When it was created and last changed. |
+
+Each move writes one transition, and the history can't be changed. Creating the report writes the first one, and a change of Entity writes one that keeps the status.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | UUID | Transition id. |
+| `organizationId`, `expenseReportId` | UUID | The report it belongs to. |
+| `entityId` | UUID | The report's Entity after the move. |
+| `fromStatus` | string or null | The status before the move. `null` on creation. |
+| `toStatus` | string | The status after the move. |
+| `actorUserId` | UUID | The User who made the move. |
+| `channel` | `app` \| `whatsapp` \| `email` \| `erp` | Where the move was made. Your moves through these routes are `app`. |
+| `reasonCode`, `note` | string or null | The reason and note of a return or a rejection. |
+| `requestId` | string or null | The id of the request that made the move. |
+| `occurredAt` | ISO datetime | When the move happened. |
+
+### Create and submit a report
+
+<Steps>
+  <Step title="Create the report">
+    `POST /api/organizations/:organizationId/expense-reports`
+
+    | Field | Type | Required | Description |
+    | --- | --- | --- | --- |
+    | `id` | UUID | Yes | The new report's id, which you choose. |
+    | `entityId` | UUID | No | The Entity that pays it back. One your Membership reaches. Defaults to your Reimburser's default Entity. |
+    | `expenseIds` | UUID array | No | Loose Expenses of yours to add, up to 100, each listed once. Defaults to none. |
+
+    The report starts as a `draft`, with the next number of the Organization. **Response** `200`: the report.
+
+    ```bash
+    curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expense-reports" \
+      --cookie cookies.txt \
+      -H "Content-Type: application/json" \
+      -d '{
+        "id": "8b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+        "expenseIds": ["6e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b"]
+      }'
+    ```
+  </Step>
+  <Step title="Fill what it misses">
+    Read `missingItems` in the answer. Fill each Expense with [`PATCH /expenses/:expenseId`](#patch-/organizations/organizationid/expenses/expenseid), and add or remove Expenses as needed.
+  </Step>
+  <Step title="Submit it">
+    `POST /api/organizations/:organizationId/expense-reports/:expenseReportId/submit`
+
+    No request body. A report that still misses something returns `409` with `EXPENSE_REPORT_INCOMPLETE_ERROR`, and `params.missingItems` lists what's missing. **Response** `200`: the report, now `submitted`.
+
+    ```bash
+    curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expense-reports/$EXPENSE_REPORT_ID/submit" \
+      --cookie cookies.txt
+    ```
+
+    ```json
+    {
+      "code": "EXPENSE_REPORT_INCOMPLETE_ERROR",
+      "params": {
+        "expenseReportId": "8b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+        "missingItems": [
+          { "expenseId": "6e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b", "field": "purpose" }
+        ]
+      }
+    }
+    ```
+  </Step>
+</Steps>
+
+A report with an `id` that another report already holds returns `409` with `EXPENSE_REPORT_ALREADY_EXISTS_ERROR`. An `entityId` your Membership doesn't reach returns `409` with `EXPENSE_REPORT_ENTITY_OUT_OF_SCOPE_ERROR`.
+
+### Add and remove Expenses
+
+`POST /api/organizations/:organizationId/expense-reports/:expenseReportId/expenses` adds loose Expenses. Send `{ expenseIds }`, 1 to 100 ids, each listed once.
+
+- An Expense that isn't yours returns `404` with `EXPENSE_NOT_FOUND_ERROR`.
+- An Expense already in a report returns `409` with `EXPENSE_IN_EXPENSE_REPORT_ERROR`.
+- An Expense whose receipt states another currency than the Payout Currency returns `409` with `EXPENSE_RECEIPT_CURRENCY_NOT_PAYOUT_CURRENCY_ERROR`. An Expense with no currency yet is accepted.
+- A `changes_requested` report takes only Expenses that hold a file, a date, and an amount. Any other returns `409` with `EXPENSE_REPORT_INCOMPLETE_ERROR`.
+- A report holds at most 1000 Expenses. More returns `409` with `EXPENSE_REPORT_FULL_ERROR`.
+
+`DELETE /api/organizations/:organizationId/expense-reports/:expenseReportId/expenses/:expenseId` removes one Expense, which becomes loose again. An Expense that isn't in this report returns `404` with `EXPENSE_NOT_FOUND_ERROR`. The last Expense of a `changes_requested` report can't be removed: it returns `409` with `EXPENSE_REPORT_INCOMPLETE_ERROR`.
+
+Both answer `200` with the report.
+
+### Change the Entity
+
+`PATCH /api/organizations/:organizationId/expense-reports/:expenseReportId` moves a draft to another Entity. Send `{ entityId }`, an Entity your Membership reaches. Any other returns `409` with `EXPENSE_REPORT_ENTITY_OUT_OF_SCOPE_ERROR`. The Payout Currency stays, and the new Entity's Reimbursement Categories judge the `category` Missing Items. **Response** `200`: the report.
+
+### Withdraw, resubmit, and discard
+
+Each of these takes no request body and answers `200` with the report.
+
+- `POST .../expense-reports/:expenseReportId/withdraw` takes a `submitted` report back to `draft`, before it's decided.
+- `POST .../expense-reports/:expenseReportId/resubmit` sends a `changes_requested` report back to review. Like submit, it returns `409` with `EXPENSE_REPORT_INCOMPLETE_ERROR` while the report misses something.
+- `POST .../expense-reports/:expenseReportId/discard` discards a `draft`. Its Expenses become loose again, and the report keeps its number.
+
+### GET `/organizations/:organizationId/expense-reports`
+
+List your reports in the Organization, newest first. Discarded reports are left out.
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `limit` | integer | No | Page size, 1 to 100. Default `50`. |
+| `cursor` | UUID | No | The `nextCursor` of the previous page. |
+
+**Response** `200`: `{ expenseReports, nextCursor }`. Each report carries every field of [the object](#the-expense-report-object) except `expenses`, `missingItems`, and `transitions`. `nextCursor` is `null` on the last page. A `cursor` that isn't one of your reports returns `404` with `EXPENSE_REPORT_NOT_FOUND_ERROR`.
+
+### GET `/organizations/:organizationId/expense-reports/:expenseReportId`
+
+Read one report with its Expenses, Missing Items, and history. A discarded report reads too.
+
+### Expense Report errors
+
+| Status | Code | `params` | Meaning |
+| --- | --- | --- | --- |
+| `404` | `EXPENSE_REPORT_NOT_FOUND_ERROR` | `{ expenseReportId }` | None of your reports in the Organization has this id. |
+| `409` | `EXPENSE_REPORT_ALREADY_EXISTS_ERROR` | `{ expenseReportId }` | A report already holds this id. |
+| `409` | `EXPENSE_REPORT_ACTION_NOT_ALLOWED_ERROR` | `{ expenseReportId, status, action }` | The report's status doesn't allow the action. See [Statuses](#statuses). |
+| `409` | `EXPENSE_REPORT_INCOMPLETE_ERROR` | `{ expenseReportId, missingItems }` | The report still misses something. `missingItems` lists it. |
+| `409` | `EXPENSE_REPORT_ENTITY_OUT_OF_SCOPE_ERROR` | `{ entityId }` | Your Membership doesn't reach the Entity. |
+| `409` | `EXPENSE_REPORT_FULL_ERROR` | `{ expenseReportId, maxExpenseCount }` | The report would hold more than 1000 Expenses. |
+| `409` | `EXPENSE_IN_EXPENSE_REPORT_ERROR` | `{ expenseId, expenseReportId }` | The Expense is already in a report. |
+| `409` | `EXPENSE_FROZEN_ERROR` | `{ expenseId, expenseReportId, expenseReportStatus }` | The Expense is [frozen](#frozen-expenses). |
+| `409` | `EXPENSE_RECEIPT_CURRENCY_NOT_PAYOUT_CURRENCY_ERROR` | `{ expenseId, receiptCurrency, payoutCurrency }` | The receipt currency isn't the report's Payout Currency. |
