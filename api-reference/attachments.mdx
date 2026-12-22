@@ -24,13 +24,15 @@ All four hosts share the same five endpoints. Replace the host path segment with
 | Ledger entry | `POST /api/entities/:entityId/ledger/entries/:entryId/attachments` |
 | Reimbursement | `POST /api/entities/:entityId/reimbursements/:reimbursementId/attachments` |
 
+A Reimburser's receipt files for an [Expense](/api-reference/expenses#expenses) follow the same presign, upload, and confirm steps under `/api/organizations/:organizationId/expenses`. See [Capture an Expense from a receipt](/api-reference/expenses#capture-an-expense-from-a-receipt).
+
 ## Two-phase upload flow
 
 1. **Presign**: `POST …/presign` with the file metadata. The server returns an `attachmentId` and a signed `url`.
 2. **Upload**: `PUT` the file bytes to the signed URL from your client (not through the ERP API).
 3. **Confirm**: `POST …/confirm` with the `attachmentId` and display `filename`. The server checks the uploaded object's content type and size against what was declared and creates the attachment record.
 
-Accepted content types: `application/pdf`, `image/png`, `image/jpeg`, `application/xml`, `text/xml`, `text/csv`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. Maximum file size is 25 MB.
+Accepted content types: `application/pdf`, `image/png`, `image/jpeg`, `image/heic`, `application/xml`, `text/xml`, `text/csv`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`. Maximum file size is 25 MB.
 
 ## Presign an upload
 
@@ -254,7 +256,7 @@ Attachment domain errors carry a `code` and a `params` object in the body.
 | `400` | `ATTACHMENT_CONTENT_TYPE_NOT_SUPPORTED_ERROR` | `{ attachmentId, contentType }` | The uploaded object's content type isn't one of the accepted types. |
 | `400` | `ATTACHMENT_BYTE_SIZE_EMPTY_ERROR` | `{ attachmentId }` | The uploaded object is empty. |
 | `400` | `ATTACHMENT_BYTE_SIZE_TOO_LARGE_ERROR` | `{ attachmentId, byteSize, maxByteSize }` | The uploaded object is larger than 25 MB. |
-| `404` | `ATTACHMENT_HOST_NOT_FOUND_ERROR` | `{ hostKind, hostId }` | The host resource doesn't exist in the Entity. `hostKind` is `invoices`, `bank-movements`, `ledger/entries`, or `reimbursements`. |
+| `404` | `ATTACHMENT_HOST_NOT_FOUND_ERROR` | `{ hostKind, hostId }` | The host resource doesn't exist in the Entity. `hostKind` is `invoices`, `bank-movements`, `ledger/entries`, `reimbursements`, or `expenses`. |
 | `404` | `ATTACHMENT_NOT_FOUND_ERROR` | `{ attachmentId }` | No attachment with that id is linked to the host. |
 | `409` | `ATTACHMENT_UPLOAD_NOT_FOUND_ERROR` | `{ attachmentId }` | Confirm found no uploaded file for that `attachmentId`. |
 | `409` | `ATTACHMENT_ALREADY_EXISTS_ERROR` | `{ attachmentId }` | The attachment was already confirmed. A file backs at most one host. |
