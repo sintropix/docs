@@ -258,14 +258,14 @@ An API key [scoped to listed Entities](/guides/api-keys#key-scope) reads the env
 | Param | Type | Required | Description |
 | --- | --- | --- | --- |
 | `after` | string | No | The cursor to read after: the `nextCursor` of your previous read. Treat it as opaque. Omit it on your first read: the feed answers at once with no envelopes and the cursor of now. |
-| `waitSeconds` | integer | No | How long to hold the read open when nothing new is there, 0 to 30. The feed answers as soon as an envelope arrives, or with an empty page when the wait runs out. Defaults to `0`, which answers at once. |
+| `waitSeconds` | integer | No | How long to hold the read open when nothing new is there, 0 to 30. The feed answers as soon as an envelope arrives, or with an empty page when the wait runs out. It can also answer an empty page before the wait runs out, for example while Sintropix releases a new version. Defaults to `0`, which answers at once. |
 | `limit` | integer | No | Most envelopes per page, 1 to 100. Defaults to 50. |
 
 **How to follow the feed**
 
 1. Call the feed with no `after`. Keep the `nextCursor` it returns.
 2. Call it again with `after=<nextCursor>` and a `waitSeconds`, for example `30`.
-3. Handle the envelopes on the page, then repeat step 2 with the new `nextCursor`. Every page carries one, empty pages included.
+3. Handle the envelopes on the page, then repeat step 2 with the new `nextCursor`. Every page carries one, empty pages included. An empty page that comes back early is normal: read again from its `nextCursor` and you miss nothing.
 
 Store the last `nextCursor` you handled. After a restart, resume from it and you receive every envelope you missed, with no gap and no repeat.
 
