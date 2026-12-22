@@ -193,7 +193,7 @@ curl -X PATCH "https://api.sintropix.com/api/onboarding/users/$USER_ID/membershi
 Revoke a User's Membership in an Organization. The User loses access to every Entity of the Organization on their next request. Every [connected app](/guides/connected-apps) the User approved for that Organization is revoked with it. No request body.
 
 - **Status:** `204`.
-- A Membership whose [Reimburser](#reimbursers) holds [Expenses](/api-reference/expenses#expenses) can't be revoked: it returns `409` with `ORGANIZATION_MEMBERSHIP_HOLDS_EXPENSES_ERROR`, and `params` name the `userId` and `organizationId`. The Expenses are what the person is owed, so revoking never deletes them.
+- A Membership whose [Reimburser](#reimbursers) holds [Expenses](/api-reference/expenses#expenses) can't be revoked: it returns `409` with `ORGANIZATION_MEMBERSHIP_HOLDS_EXPENSES_ERROR`, and `params` name the `userId` and `organizationId`. The Expenses are what the person is owed, so revoking never deletes them. A Membership whose Reimburser holds [Expense Reports](/api-reference/expenses#expense-reports), discarded ones included, returns `409` with `ORGANIZATION_MEMBERSHIP_HOLDS_EXPENSE_REPORTS_ERROR`, with the same `params`.
 
 ```bash
 curl -X DELETE "https://api.sintropix.com/api/onboarding/users/$USER_ID/memberships/$ORGANIZATION_ID" \
@@ -360,6 +360,7 @@ Delete a User for good. The User loses access on their next request. No request 
 - A request the User sent before the deletion that writes after it returns `401` and changes nothing.
 - The email is free again: you can create a new User with it, and that User starts with no Memberships.
 - You can't delete yourself: deleting your own User returns `403` with `USER_SELF_DELETION_ERROR`, and `params.userId` names you.
+- A User whom [Expenses](/api-reference/expenses) names can't be deleted: one who holds Expenses or Expense Reports, or who moved or decided an Expense Report. It returns `409` with `USER_HOLDS_EXPENSES_ERROR`, and `params.userId` names the User.
 - An unknown User returns `404` with `USER_NOT_FOUND_ERROR`.
 
 **Response** `200`: the deleted User, in the shape returned by `POST /onboarding/users` (`id`, `email`, `name`, `image`, `createdAt`, `lastSignInAt`).
@@ -390,4 +391,4 @@ curl -X DELETE "https://api.sintropix.com/api/onboarding/users/$USER_ID" \
 | `400` | Validation error, including a blank name or a `:userId` that is not a UUID. |
 | `403` | Caller is not a Superadmin (`SUPERADMIN_REQUIRED`), the request carries an API key or token (`SUPERADMIN_SESSION_REQUIRED`), or you tried to delete yourself (`USER_SELF_DELETION_ERROR`). |
 | `404` | User not found (`USER_NOT_FOUND_ERROR`), Organization not found (`ORGANIZATION_NOT_FOUND_ERROR`), no Membership to change, revoke, or link (`ORGANIZATION_MEMBERSHIP_NOT_FOUND_ERROR`), a listed Entity outside the Organization (`ENTITY_NOT_FOUND_ERROR`), or an unknown Partner (`PARTNER_NOT_FOUND_ERROR`). |
-| `409` | The email is taken (`USER_ALREADY_EXISTS_ERROR`), the User already holds a Membership in this Organization (`ORGANIZATION_MEMBERSHIP_ALREADY_EXISTS_ERROR`), a Membership narrowed to listed Entities belongs to a User assigned Tasks in the Organization (`ORGANIZATION_MEMBERSHIP_HOLDS_TASKS_ERROR`), a listed scope would drop a Reimburser's default Entity (`ORGANIZATION_MEMBERSHIP_ENTITY_PINNED_ERROR`), a Reimburser's Partner has no Bank Details (`REIMBURSER_PARTNER_BANK_DETAILS_MISSING_ERROR`) or is merged (`PARTNER_MERGED_ERROR`), its default Entity is outside the Entity Scope (`REIMBURSER_DEFAULT_ENTITY_OUT_OF_SCOPE_ERROR`), or a revoked Membership's Reimburser holds Expenses (`ORGANIZATION_MEMBERSHIP_HOLDS_EXPENSES_ERROR`). |
+| `409` | The email is taken (`USER_ALREADY_EXISTS_ERROR`), the User already holds a Membership in this Organization (`ORGANIZATION_MEMBERSHIP_ALREADY_EXISTS_ERROR`), a Membership narrowed to listed Entities belongs to a User assigned Tasks in the Organization (`ORGANIZATION_MEMBERSHIP_HOLDS_TASKS_ERROR`), a listed scope would drop a Reimburser's default Entity (`ORGANIZATION_MEMBERSHIP_ENTITY_PINNED_ERROR`), a Reimburser's Partner has no Bank Details (`REIMBURSER_PARTNER_BANK_DETAILS_MISSING_ERROR`) or is merged (`PARTNER_MERGED_ERROR`), its default Entity is outside the Entity Scope (`REIMBURSER_DEFAULT_ENTITY_OUT_OF_SCOPE_ERROR`), a revoked Membership's Reimburser holds Expenses (`ORGANIZATION_MEMBERSHIP_HOLDS_EXPENSES_ERROR`) or Expense Reports (`ORGANIZATION_MEMBERSHIP_HOLDS_EXPENSE_REPORTS_ERROR`), or a deleted User is named by Expenses (`USER_HOLDS_EXPENSES_ERROR`). |
