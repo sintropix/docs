@@ -57,11 +57,13 @@ Access to an Entity comes from an **Organization Membership**. An [Organization]
 | `staff` | Yes | Yes | Yes |
 | `client` | Yes | Yes | No |
 | `viewer` | Yes | No | No |
+| `reimburser` | No | No | No |
 
 - **Read** covers `GET` requests on Entity routes and on the data the Organization shares, including the Organization's [Audit Trail](/api-reference/audit-trail). **Write** covers `POST`, `PUT`, `PATCH`, and `DELETE`.
 - **Sintropix work** covers routes reserved for the accounting team: credentials (except [Portal Logins](/api-reference/integrations#portal-logins), the bank, Getnet, SII, and Clay logins a `client` can store too), [connecting or reconnecting a bank through Fintoc](/api-reference/integrations#post-/integrations/fintoc/link-intents), automations, [Agent Channels](/api-reference/agent-channels), and [FX rate sync](/api-reference/fx-rates).
 - [Tasks](/api-reference/tasks) are open to `staff` and `client`, who read and work them the same way. A `viewer` can't reach them.
-- Every Role, `viewer` included, reads and writes the Organization's Chat and reads and marks their own [Notifications](/api-reference/notifications).
+- Every Role but `reimburser`, `viewer` included, reads and writes the Organization's Chat and reads and marks their own [Notifications](/api-reference/notifications).
+- A `reimburser` only reports their own expenses through [Expenses](/api-reference/expenses). It reads no books, and has no Chat, Notifications, or Tasks. Any Role can also report expenses when a Superadmin links its Membership to a Partner. See [Reimbursers](/api-reference/onboarding#reimbursers).
 - Reading the email of the Organization's [Gmail, Outlook, and Mailbox](/api-reference/integrations#read-email) accounts takes more than reading the books: `staff` and `client` can, `viewer` can't.
 - An Entity outside your Organizations returns `404`. An action your Role doesn't allow returns `403` with `PERMISSION_DENIED_ERROR`.
 - No Role is global. A User with no Membership in an Organization can't reach its Entities, whatever Role they hold elsewhere.
@@ -242,7 +244,7 @@ A refusal answers the same until someone acts, for example by reconnecting the I
 
 Each API key is rate-limited to **25,000 requests per hour** on a sliding window. Exceeding the limit returns `429`; there is no `X-RateLimit-*` header response contract.
 
-Password sign-ins are also limited per email, whichever IP addresses send them. After 10 attempts for the same email within 15 minutes of the first one, the next sign-in answers `429` with `SIGN_IN_THROTTLED_ERROR` until those 15 minutes end. The `X-Retry-After` header carries the seconds left. A sign-in with the right password starts the count again. An email with no Sintropix account is limited the same way, so the answer doesn't reveal whether an account exists.
+Sign-ins are also limited per email, whichever IP addresses send them. Password sign-ins and [email-code sign-ins](/api-reference/expenses#sign-in-with-an-email-code) count together. After 10 attempts for the same email within 15 minutes of the first one, the next sign-in answers `429` with `SIGN_IN_THROTTLED_ERROR` until those 15 minutes end. The `X-Retry-After` header carries the seconds left. A sign-in with the right password or code starts the count again. An email with no Sintropix account is limited the same way, so the answer doesn't reveal whether an account exists.
 
 A password reset email goes only to a User who uses an authenticator app. A User who gets their sign-in code by email, or who hasn't set up two-step verification, gets no email, and a Superadmin sends them a link with [`POST /onboarding/users/:userId/set-password-link`](/api-reference/onboarding#post-/onboarding/users/userid/set-password-link). A User gets at most 3 password reset emails an hour. A reset request that sends no email, for either reason or for an unknown address, answers the same as any other.
 

@@ -314,7 +314,7 @@ List the Users who hold a Membership in the Organization.
 | `name` | string | The member's display name |
 | `email` | string | The member's email |
 | `image` | string or null | The id of the member's profile photo, or `null` when they have none |
-| `role` | enum | `staff`, `client`, or `viewer` |
+| `role` | enum | `staff`, `client`, `viewer`, or `reimburser` |
 | `entityScope` | object | The Entities the Membership reaches: `{ "kind": "all_entities" }`, or `{ "kind": "listed_entities", "entityIds": [...] }`. See [Entity Scope](/api-reference/overview#entity-scope). |
 
 ```bash

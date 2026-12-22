@@ -19,7 +19,7 @@ A Notification has one of four kinds:
 
 More kinds may come later, so read `kind` before you read the rest of a Notification.
 
-Every Role can use the routes on this page, `viewer` included. Only `staff` and `client` Members are assigned Tasks, so only they get the two Task kinds. Each route reads or marks only the caller's own Notifications: the User of the session or of the API key.
+Every Role but `reimburser` can use the routes on this page, `viewer` included. Only `staff` and `client` Members are assigned Tasks, so only they get the two Task kinds. Each route reads or marks only the caller's own Notifications: the User of the session or of the API key.
 
 <AppLink
   url="https://app.sintropix.com/organizations/{organizationId}/notifications"
