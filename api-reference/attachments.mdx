@@ -260,3 +260,4 @@ Attachment domain errors carry a `code` and a `params` object in the body.
 | `404` | `ATTACHMENT_NOT_FOUND_ERROR` | `{ attachmentId }` | No attachment with that id is linked to the host. |
 | `409` | `ATTACHMENT_UPLOAD_NOT_FOUND_ERROR` | `{ attachmentId }` | Confirm found no uploaded file for that `attachmentId`. |
 | `409` | `ATTACHMENT_ALREADY_EXISTS_ERROR` | `{ attachmentId }` | The attachment was already confirmed. A file backs at most one host. |
+| `409` | `ATTACHMENT_PINNED_ERROR` | `{ attachmentId }` | Another record uses the file as its evidence, so it can't be deleted. For example, the receipt of an Expense, shown on the [Reimbursement](/api-reference/reimbursements#files-of-a-reimbursement) that records it. |

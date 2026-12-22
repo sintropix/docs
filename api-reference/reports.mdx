@@ -183,7 +183,7 @@ Income is often recognized on a month's last day, so the month in progress would
 | `payable` | object | `{ total, count }`: open payable amount and the number of open lines. It counts only credit lines, the normal side of a payable. It includes what is owed on [Rendición por pagar](/api-reference/chart-of-accounts#reimbursement-payable) accounts |
 | `salesToBook` | integer | Unbooked sales invoices. Invoices [excluded from the books](/api-reference/invoices#exclude-an-invoice-from-the-books) don't count. |
 | `purchasesToBook` | integer | Unbooked purchase invoices, the ones **Compras** lists. Excluded invoices don't count. |
-| `reimbursementsToReview` | integer | [Reimbursements](/api-reference/reimbursements) with status `needs_review`: approved, and neither booked nor excluded. **Rendiciones** lists them in **Por revisar**. |
+| `reimbursementsToReview` | integer | [Reimbursements](/api-reference/reimbursements) with status `needs_review`: neither booked nor excluded. **Rendiciones** lists them in **Por revisar**. |
 | `incompatibleStandingCount` | integer | Booked invoices whose DTE the SII holds as `claimed`, `annulment_requested`, or `annulled`. See [Incompatible Standing](/api-reference/source-feeds#incompatible-standing). |
 
 ```bash
@@ -278,7 +278,7 @@ curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/reports/open-position
 Returns what the Entity still has to plan a payment for, in two kinds of rows:
 
 - `invoice`: every `payable` Invoice of kind `invoice` whose [Amount to Plan](/api-reference/payment-batches#amount-to-plan) is above zero.
-- `reimbursement`: every [Reimbursement](/api-reference/reimbursements) with status `needs_review` or `booked` whose Amount to Plan is above zero. A Reimbursement that waits for approval, or that is rejected or excluded, never appears.
+- `reimbursement`: every [Reimbursement](/api-reference/reimbursements) with status `needs_review` or `booked` whose Amount to Plan is above zero. An excluded Reimbursement never appears.
 
 Use it to pick the payables of a [Payment Batch](/api-reference/payment-batches). Invoices excluded from the books never appear.
 

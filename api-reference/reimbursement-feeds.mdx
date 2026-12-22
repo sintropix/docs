@@ -8,7 +8,7 @@ A **Reimbursement Feed** routes one **Provider Account** of an expense tool to t
 
 Each sync takes every expense of the Subsidiary that Xpendit last approved on or after the Feed's **Link Date**, plus every expense the Feed already landed, and decides what to do with each one against its Reimbursement. See [Which expenses the Link Date takes](#which-expenses-the-link-date-takes).
 
-- An expense the tool approved lands as an approved Reimbursement, which books itself when no [review flag](/api-reference/reimbursements#review-flags) stands.
+- An expense the tool approved lands as a Reimbursement, which books itself when no [review flag](/api-reference/reimbursements#review-flags) stands.
 - A Reimbursement still in review takes the changes the tool made since the last sync. A change a person made in Sintropix stands until the tool changes that same field.
 - An expense the tool withdrew is excluded while it's in review, and comes back when the tool approves it again.
 - A booked or excluded Reimbursement is never rewritten. A change the tool made is kept on it as a [Feed Divergence](#feed-divergence) for you to review.
@@ -209,9 +209,8 @@ Each Reimbursement has the expense's own id, so a later sync finds it. The sync 
 
 | The Reimbursement | Approved expense | Withdrawn or untracked expense |
 | --- | --- | --- |
-| Doesn't exist | Lands as an approved Reimbursement. See [What lands](#what-lands). | Ignored. |
+| Doesn't exist | Lands as a Reimbursement. See [What lands](#what-lands). | Ignored. |
 | Belongs to another Entity | Ignored, with `landed_elsewhere`. | Ignored, with `landed_elsewhere`. |
-| `pending_approval` or `rejected` | Left as it is. | Left as it is. |
 | `needs_review` | Takes what the tool changed. See [Changes to a Reimbursement in review](#changes-to-a-reimbursement-in-review). | Excluded with the reason `Retirado en Xpendit`. |
 | `excluded` by the Feed | Back to review, with what the tool changed. | Left as it is. |
 | `excluded` by a person | Never rewritten. A field the tool changed is a [Feed Divergence](#feed-divergence). | Left as it is. |
