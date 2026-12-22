@@ -2539,7 +2539,7 @@ Each value carries the `propertyId` it belongs to and a `kind`:
 | `date` | `start`, `end` (string or null) | A date, a date range, the created or last edited time, or a formula or rollup that gives a date. Each is a date or a date-time, as Notion states it. |
 | `files` | `files` (array) | A files property. Each file is `{ name, url, expiresAt }`. |
 
-A link to a file Notion hosts expires after an hour, at `expiresAt`. Read the preview again instead of storing the link. A link to a file hosted elsewhere has `expiresAt: null`.
+A link to a file Notion hosts expires after an hour, at `expiresAt`. Read the preview again instead of storing the link. A file linked from elsewhere has `expiresAt: null`, and its `url` is the text its author typed in Notion, unchanged. It may not be a full URL, for example `drive.google.com/x`, so check it before you open it as a link.
 
 ```bash
 curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/integrations/$INTEGRATION_ID/notion-data-sources/$DATA_SOURCE_ID/preview" \
