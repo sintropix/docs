@@ -37,6 +37,8 @@ curl "https://api.sintropix.com/api/countries" \
 
 Return every supported Currency (ISO 4217 codes plus display metadata). No query parameters.
 
+A Reimburser's [email-code session](/api-reference/expenses#sign-in-with-an-email-code) can read it too, to pick the currency of an [Expense's](/api-reference/expenses#expenses) receipt.
+
 **Response** `200`: an array of Currency objects.
 
 | Field | Type | Description |

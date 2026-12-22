@@ -1,7 +1,7 @@
 ---
-title: "Sintropix Expenses API: Reimbursers and Email-Code Sign-In"
+title: "Sintropix Expenses API: Reimbursers, Email-Code Sign-In, and Expenses"
 sidebarTitle: "Expenses"
-description: "Who a Reimburser is, how a person who only reports expenses signs in with a code sent by email, and how to read the caller's own Reimbursers with GET /expenses/me."
+description: "Who a Reimburser is, how a person who only reports expenses signs in with a code sent by email, how to read the caller's own Reimbursers, and how to capture an Expense from a receipt photo, fill what it misses, list, and delete it."
 ---
 
 Expenses is where people state the expenses they paid with their own money for an Organization, to be paid back. It belongs to the Organization, not to one Entity, and a person can report expenses for any Entity their Membership reaches.
@@ -51,6 +51,8 @@ Code sign-ins count against the same per-email limit as password sign-ins. See [
 An email-code session has a single factor, so it reaches only these routes:
 
 - [`GET /api/expenses/me`](#get-/expenses/me)
+- Every route of your own [Expenses](#expenses), under `/api/organizations/:organizationId/expenses`
+- [`GET /api/currencies`](/api-reference/reference-data#get-/currencies)
 - [`POST /api/feedback`](/api-reference/feedback)
 - Signing out
 
@@ -69,7 +71,7 @@ This route needs a signed-in session, of any Role, including an email-code sessi
 | `organization` | object | `{ id, name }` of the Organization. |
 | `partner` | object | `{ id, name }` of the Partner the person is paid back as. |
 | `defaultEntityId` | UUID | The Entity their expense reports start on. |
-| `entities` | array | The Entities the Membership reaches, each `{ id, name, currency }`. `currency` is the Entity's functional currency. |
+| `entities` | array | The Entities the Membership reaches, each `{ id, name, currency, categories }`. `currency` is the Entity's functional currency. `categories` lists `{ id, name }` of each of the Entity's [Reimbursement Categories](/api-reference/reimbursements#reimbursement-categories), and is empty when it has none. |
 
 A caller who holds no Reimburser in any Organization gets `404` with `REIMBURSER_NOT_FOUND_ERROR`.
 
@@ -85,9 +87,209 @@ curl "https://api.sintropix.com/api/expenses/me" \
     "partner": { "id": "5b8e2f1a-4c3d-4e6f-9a1b-2c3d4e5f6a7b", "name": "Ana Perez" },
     "defaultEntityId": "3f6b2c1d-8e4a-4b7c-9d2e-5a1f0c3b7e68",
     "entities": [
-      { "id": "3f6b2c1d-8e4a-4b7c-9d2e-5a1f0c3b7e68", "name": "Acme Chile SpA", "currency": "CLP" },
-      { "id": "9a2d4c6e-1b3f-4a5c-8d7e-6f0a1b2c3d4e", "name": "Acme US Inc.", "currency": "USD" }
+      {
+        "id": "3f6b2c1d-8e4a-4b7c-9d2e-5a1f0c3b7e68",
+        "name": "Acme Chile SpA",
+        "currency": "CLP",
+        "categories": [
+          { "id": "c4d5e6f7-1a2b-4c3d-8e9f-0a1b2c3d4e5f", "name": "Alimentación" },
+          { "id": "d5e6f7a8-2b3c-4d4e-9f0a-1b2c3d4e5f6a", "name": "Movilización" }
+        ]
+      },
+      { "id": "9a2d4c6e-1b3f-4a5c-8d7e-6f0a1b2c3d4e", "name": "Acme US Inc.", "currency": "USD", "categories": [] }
     ]
   }
 ]
 ```
+
+## Expenses
+
+An **Expense** is one receipt a Reimburser paid and wants back. It holds only what the receipt says: the date, the amount and its currency, what it was for, the merchant, and the receipt file. It belongs to the Organization and to your Reimburser there, not to an Entity, and it names no payout yet.
+
+An Expense exists as soon as its receipt file is saved. Every other fact can come later, so a new Expense is usually incomplete. Each Expense answers with its [Missing Items](#missing-items), the facts it still needs.
+
+These routes reach only your own Expenses, in an Organization where you hold a Reimburser. Any Role can use them, including an [email-code session](#sign-in-with-an-email-code). Another person's Expense reads as not found. When you hold no Reimburser in the Organization, every route answers `404` with `REIMBURSER_NOT_FOUND_ERROR`.
+
+The receipt files of an Expense are held by your Reimburser's default Entity, so its [attachment records](/api-reference/attachments) carry that `entityId`.
+
+<Note>
+In the Expenses app, **Agregar gasto** takes a photo of the receipt and saves the Expense at once. The Expense's screen lists **Lo que falta**, and each field saves when you leave it. Tap an item of the list to go to its field. Home lists the Expenses under **Gastos sin informe**, each with **Faltan N datos** or **Completo**. When you report expenses in more than one Organization, pick one in the account menu.
+</Note>
+
+### The Expense object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | UUID | Expense id. You choose it on create. |
+| `organizationId` | UUID | The Organization of the Expense. |
+| `userId` | UUID | The User whose Reimburser holds it. |
+| `expenseDate` | date (`YYYY-MM-DD`) or null | When the expense was paid. |
+| `purpose` | string or null | What the expense was for. |
+| `receiptKind` | `receipt` \| `invoice` | The proof the person holds. `receipt` by default. It's `invoice` when the proof is the supplier's tax document issued to the Entity, such as a factura electrónica. |
+| `categoryId` | UUID or null | The [Reimbursement Category](/api-reference/reimbursements#reimbursement-categories). |
+| `merchantName` | string or null | Where the money was spent. |
+| `merchantTaxId` | string or null | The merchant's tax ID. A value that reads as a Chilean RUT is stored in canonical form, such as `76086428-5`. |
+| `documentNumber` | string or null | The receipt's document number, such as the factura's folio. |
+| `receiptCurrency` | string or null | ISO currency code the receipt states. |
+| `receiptAmount` | integer or null | The amount the receipt states, in minor units of `receiptCurrency`. Always positive when set. |
+| `capturedVia` | `app` \| `whatsapp` \| `email` | How the Expense was captured. Expenses created through these routes are `app`. |
+| `attachments` | array | The receipt files, as [attachment records](/api-reference/attachments#confirm-an-upload). |
+| `missingItems` | array | What the Expense still needs, each `{ expenseId, field }`. Empty when it's complete. See [Missing Items](#missing-items). |
+| `createdAt`, `updatedAt` | ISO datetime | When it was created and last changed. |
+
+### Missing Items
+
+A Missing Item names one fact an Expense still needs before it can be submitted for payback. Its `expenseId` is the Expense's id, and its `field` is one of these, in this order:
+
+| `field` | Missing when |
+| --- | --- |
+| `receipt_file` | The Expense has no file. |
+| `expense_date` | `expenseDate` is empty, or after today in Chile. |
+| `receipt_amount` | `receiptAmount` or `receiptCurrency` is empty. |
+| `purpose` | `purpose` is empty. |
+| `merchant_name` | `merchantName` is empty. |
+| `merchant_tax_id` | The `receiptKind` is `invoice` and `merchantTaxId` is empty. |
+| `document_number` | The `receiptKind` is `invoice` and `documentNumber` is empty. |
+| `category` | Your default Entity has Reimbursement Categories, and `categoryId` is empty or isn't one of them. |
+
+When your default Entity has no categories, `category` is never missing. Read each Entity's categories from [`GET /expenses/me`](#get-/expenses/me).
+
+### Capture an Expense from a receipt
+
+<Steps>
+  <Step title="Presign the upload">
+    `POST /api/organizations/:organizationId/expenses/attachments/presign`
+
+    Send `{ filename, contentType, byteSize }`, as for any [attachment](/api-reference/attachments#presign-an-upload). Accepted types include `image/heic`, the photo format of an iPhone. The answer is `{ attachmentId, url }`.
+
+    ```bash
+    curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expenses/attachments/presign" \
+      --cookie cookies.txt \
+      -H "Content-Type: application/json" \
+      -d '{ "filename": "boleta.jpg", "contentType": "image/jpeg", "byteSize": 482113 }'
+    ```
+  </Step>
+  <Step title="Upload the file">
+    `PUT` the file bytes to the `url`, with the same `Content-Type` you declared.
+  </Step>
+  <Step title="Create the Expense">
+    `POST /api/organizations/:organizationId/expenses`
+
+    | Field | Type | Required | Description |
+    | --- | --- | --- | --- |
+    | `id` | UUID | Yes | The new Expense's id, which you choose. |
+    | `attachment` | object | Yes | `{ attachmentId, filename }` of the file you uploaded. |
+
+    No other field is accepted. The Expense and its file are saved together. **Response** `200`: the [Expense](#the-expense-object), with its Missing Items.
+
+    ```bash
+    curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expenses" \
+      --cookie cookies.txt \
+      -H "Content-Type: application/json" \
+      -d '{
+        "id": "6e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b",
+        "attachment": { "attachmentId": "0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b", "filename": "boleta.jpg" }
+      }'
+    ```
+  </Step>
+</Steps>
+
+An `id` that another Expense already holds returns `409` with `EXPENSE_ALREADY_EXISTS_ERROR`. A file that wasn't uploaded, or doesn't pass the type and size checks, is refused with the [attachment errors](/api-reference/attachments#error-codes).
+
+To add another file to an Expense, presign and upload it the same way, then call `POST /api/organizations/:organizationId/expenses/:expenseId/attachments/confirm` with `{ attachmentId, filename }`. It answers the Expense. `GET /api/organizations/:organizationId/expenses/:expenseId/attachments/:attachmentId/url` answers `{ url }`, a temporary link to download the file.
+
+### PATCH `/organizations/:organizationId/expenses/:expenseId`
+
+Fill or correct what an Expense says. Send only the fields you change. Send `null` to clear a field, except `receiptKind`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `expenseDate` | date (`YYYY-MM-DD`) or null | When the expense was paid. |
+| `purpose` | string or null | What the expense was for. |
+| `receiptKind` | `receipt` \| `invoice` | The proof the person holds. |
+| `categoryId` | UUID or null | A Reimbursement Category of any Entity of the Organization. |
+| `merchantName` | string or null | Where the money was spent. |
+| `merchantTaxId` | string or null | The merchant's tax ID. |
+| `documentNumber` | string or null | The receipt's document number. |
+| `receiptCurrency` | string or null | ISO currency code the receipt states. |
+| `receiptAmount` | integer or null | The amount in minor units of `receiptCurrency`, such as `12990` for CLP 12.990 or `1250` for USD 12.50. Positive. |
+
+- `purpose`, `merchantName`, `merchantTaxId`, and `documentNumber` are trimmed, and must be 1 to 500 characters when you send them.
+- Send `receiptAmount` and `receiptCurrency` together. An amount needs a currency, but you can clear the amount and keep the currency.
+- A request with no field, or with a field not listed here, returns `400`.
+- A `categoryId` of no Entity of the Organization returns `404` with `EXPENSE_CATEGORY_NOT_FOUND_ERROR`.
+- A `receiptCurrency` Sintropix doesn't know returns `400` with `EXPENSE_CURRENCY_UNKNOWN_ERROR`. Read the codes from [`GET /api/currencies`](/api-reference/reference-data#get-/currencies).
+- A future `expenseDate` is accepted, and listed as a Missing Item until it's today or earlier.
+
+**Response** `200`: the Expense, with its Missing Items.
+
+```bash
+curl -X PATCH "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expenses/$EXPENSE_ID" \
+  --cookie cookies.txt \
+  -H "Content-Type: application/json" \
+  -d '{ "expenseDate": "2026-12-18", "receiptCurrency": "CLP", "receiptAmount": 12990, "merchantName": "Café Central" }'
+```
+
+```json
+{
+  "id": "6e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b",
+  "organizationId": "7c1e4b2a-3d5f-4a6b-8c9d-0e1f2a3b4c5d",
+  "userId": "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d",
+  "expenseDate": "2026-12-18",
+  "purpose": null,
+  "receiptKind": "receipt",
+  "categoryId": null,
+  "merchantName": "Café Central",
+  "merchantTaxId": null,
+  "documentNumber": null,
+  "receiptCurrency": "CLP",
+  "receiptAmount": 12990,
+  "capturedVia": "app",
+  "attachments": [
+    {
+      "id": "0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b",
+      "entityId": "3f6b2c1d-8e4a-4b7c-9d2e-5a1f0c3b7e68",
+      "filename": "boleta.jpg",
+      "contentType": "image/jpeg",
+      "byteSize": 482113,
+      "createdAt": "2026-12-18T14:02:11.000Z",
+      "updatedAt": "2026-12-18T14:02:11.000Z"
+    }
+  ],
+  "missingItems": [
+    { "expenseId": "6e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b", "field": "purpose" },
+    { "expenseId": "6e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b", "field": "category" }
+  ],
+  "createdAt": "2026-12-18T14:02:11.000Z",
+  "updatedAt": "2026-12-18T14:05:40.000Z"
+}
+```
+
+### GET `/organizations/:organizationId/expenses`
+
+List your Expenses in the Organization, newest first.
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `limit` | integer | No | Page size, 1 to 100. Default `50`. |
+| `cursor` | UUID | No | The `nextCursor` of the previous page. |
+
+**Response** `200`: `{ expenses, nextCursor }`. `expenses` is an array of Expenses with their Missing Items. `nextCursor` is `null` on the last page. A `cursor` that isn't one of your Expenses returns `404` with `EXPENSE_NOT_FOUND_ERROR`.
+
+`GET /api/organizations/:organizationId/expenses/:expenseId` reads one Expense.
+
+### DELETE `/organizations/:organizationId/expenses/:expenseId`
+
+Delete an Expense and its receipt files for good. **Response** `200`: the Expense as it was before the delete.
+
+### Errors
+
+| Status | Code | `params` | Meaning |
+| --- | --- | --- | --- |
+| `404` | `EXPENSE_NOT_FOUND_ERROR` | `{ expenseId }` | None of your Expenses in the Organization has this id. |
+| `404` | `EXPENSE_CATEGORY_NOT_FOUND_ERROR` | `{ categoryId }` | No Entity of the Organization has this Reimbursement Category. |
+| `400` | `EXPENSE_CURRENCY_UNKNOWN_ERROR` | `{ currency }` | The currency isn't in the [Currency catalog](/api-reference/reference-data#get-/currencies). |
+| `409` | `EXPENSE_ALREADY_EXISTS_ERROR` | `{ expenseId }` | An Expense already holds this id. |
+| `404` | `REIMBURSER_NOT_FOUND_ERROR` | `{ userId }` | You hold no Reimburser in the Organization. |
+
+A Superadmin can't revoke a Membership whose Reimburser holds Expenses. See [`DELETE /onboarding/users/:userId/memberships/:organizationId`](/api-reference/onboarding#delete-/onboarding/users/userid/memberships/organizationid).
