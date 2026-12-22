@@ -114,7 +114,7 @@ These routes reach only your own Expenses, in an Organization where you hold a R
 The receipt files of an Expense are held by your Reimburser's default Entity, so its [attachment records](/api-reference/attachments) carry that `entityId`.
 
 <Note>
-In the Expenses app, **Agregar gasto** takes a photo of the receipt and saves the Expense at once. The Expense's screen lists **Lo que falta**, and each field saves when you leave it. Tap an item of the list to go to its field. Home lists the loose Expenses under **Gastos sin informe**, each with **Faltan N datos** or **Completo**. When you report expenses in more than one Organization, pick one in the account menu.
+In the Expenses app, **Agregar gasto** takes a photo of the receipt and saves the Expense at once. The Expense's screen lists **Lo que falta**, and each field saves when you leave it. An Expense in a report whose receipt is in another currency shows **Tipo de cambio** with the suggested rate, such as **Sugerido: 931,47 · Banco Central de Chile, 18 ago 2022**, and what it pays back, such as **Te reembolsamos $112.800**. A rate you type is marked **Editado**. Tap an item of the list to go to its field. Home lists the loose Expenses under **Gastos sin informe**, each with **Faltan N datos** or **Completo**. When you report expenses in more than one Organization, pick one in the account menu.
 </Note>
 
 ### The Expense object
@@ -137,7 +137,12 @@ In the Expenses app, **Agregar gasto** takes a photo of the receipt and saves th
 | `expenseReportId` | UUID or null | The [Expense Report](#expense-reports) that holds it. `null` while it's loose. |
 | `expenseReportStatus` | string or null | The [status](#statuses) of that report. `null` while it's loose. |
 | `payoutCurrency` | string or null | The report's Payout Currency. `null` while it's loose. |
-| `payoutAmount` | integer or null | What the report pays back for it, in minor units of `payoutCurrency`. It's the `receiptAmount`, and it's `null` while the Expense is loose or states no amount. |
+| `payoutAmount` | integer or null | What the report pays back for it, in minor units of `payoutCurrency`. For a receipt in the Payout Currency, it's the `receiptAmount`. For a receipt in another currency, it's the `receiptAmount` at the `payoutRate`. See [Payout Rates](#payout-rates). `null` while the Expense is loose, states no amount, or has no rate. |
+| `payoutRate` | decimal string or null | The [Payout Rate](#payout-rates): one unit of `receiptCurrency` equals `payoutRate` units of `payoutCurrency`. `null` while the Expense is loose, its receipt is in the Payout Currency, or it has no rate yet. |
+| `suggestedRate` | decimal string or null | The rate the report Entity's Rate Source suggests for the receipt. `null` when there's no suggestion. |
+| `suggestedRateDate` | date (`YYYY-MM-DD`) or null | The date of the published rate behind `suggestedRate`. |
+| `rateSource` | string or null | The [Rate Source](/api-reference/fx-rates#rate-sources) that suggested the rate, such as `banco_central_de_chile`. |
+| `payoutRateEdited` | boolean | `true` when `payoutRate` differs from `suggestedRate`, such as a rate you typed. A rate typed where there's no suggestion counts as edited. |
 | `attachments` | array | The receipt files, as [attachment records](/api-reference/attachments#confirm-an-upload). |
 | `missingItems` | array | What the Expense still needs, each `{ expenseId, field }`. Empty when it's complete. See [Missing Items](#missing-items). |
 | `createdAt`, `updatedAt` | ISO datetime | When it was created and last changed. |
@@ -156,6 +161,7 @@ A Missing Item names one fact an Expense still needs before it can be submitted 
 | `merchant_tax_id` | The `receiptKind` is `invoice` and `merchantTaxId` is empty. |
 | `document_number` | The `receiptKind` is `invoice` and `documentNumber` is empty. |
 | `category` | The Entity that pays the Expense back has Reimbursement Categories, and `categoryId` is empty or isn't one of them. |
+| `payout_rate` | The Expense is in a report, its receipt is in another currency than the Payout Currency, and it has no `payoutRate`, or the rate pays back `0`. See [Payout Rates](#payout-rates). |
 
 The Entity that pays a loose Expense back is your default Entity. For an Expense in a report, it's the report's Entity. When that Entity has no categories, `category` is never missing. Read each Entity's categories from [`GET /expenses/me`](#get-/expenses/me).
 
@@ -220,6 +226,7 @@ Fill or correct what an Expense says. Send only the fields you change. Send `nul
 | `documentNumber` | string or null | The receipt's document number. |
 | `receiptCurrency` | string or null | ISO currency code the receipt states. |
 | `receiptAmount` | integer or null | The amount in minor units of `receiptCurrency`, such as `12990` for CLP 12.990 or `1250` for USD 12.50. Positive, and at most `1000000000000`. |
+| `payoutRate` | decimal string | Your own [Payout Rate](#payout-rates), such as `"940"`. Only for an Expense in a report whose receipt is in another currency than the Payout Currency. Greater than zero, with no sign or exponent. It can't be cleared. |
 
 - `purpose`, `merchantName`, `merchantTaxId`, and `documentNumber` are trimmed, and must be 1 to 500 characters when you send them.
 - Send `receiptAmount` and `receiptCurrency` together. An amount needs a currency, but you can clear the amount and keep the currency.
@@ -227,7 +234,8 @@ Fill or correct what an Expense says. Send only the fields you change. Send `nul
 - A `categoryId` of no Entity of the Organization returns `404` with `EXPENSE_CATEGORY_NOT_FOUND_ERROR`.
 - A `receiptCurrency` Sintropix doesn't know returns `400` with `EXPENSE_CURRENCY_UNKNOWN_ERROR`. Read the codes from [`GET /api/currencies`](/api-reference/reference-data#get-/currencies).
 - A future `expenseDate` is accepted, and listed as a Missing Item until it's today or earlier.
-- An Expense in a report states its receipt in the report's Payout Currency. Any other `receiptCurrency` returns `409` with `EXPENSE_RECEIPT_CURRENCY_NOT_PAYOUT_CURRENCY_ERROR`.
+- A `payoutRate` on a loose Expense, or on one whose receipt is in the Payout Currency, returns `409` with `EXPENSE_PAYOUT_RATE_NOT_APPLICABLE_ERROR`.
+- A change that would make `payoutAmount` more than `1000000000000` returns `409` with `EXPENSE_PAYOUT_AMOUNT_OUT_OF_RANGE_ERROR`.
 - An Expense of a report that's `submitted`, `approved`, or `rejected` is [frozen](#frozen-expenses), and returns `409` with `EXPENSE_FROZEN_ERROR`.
 - An Expense of a `changes_requested` report keeps its file, date, and amount. Clearing `expenseDate` or `receiptAmount` returns `409` with `EXPENSE_REPORT_INCOMPLETE_ERROR`.
 
@@ -304,7 +312,8 @@ You can delete a loose Expense, or one of a `draft` or `changes_requested` repor
 | `409` | `EXPENSE_ALREADY_EXISTS_ERROR` | `{ expenseId }` | An Expense already holds this id. |
 | `404` | `REIMBURSER_NOT_FOUND_ERROR` | `{ userId }` | You hold no Reimburser in the Organization. |
 | `409` | `EXPENSE_FROZEN_ERROR` | `{ expenseId, expenseReportId, expenseReportStatus }` | The Expense's report is `submitted`, `approved`, or `rejected`. See [Frozen expenses](#frozen-expenses). |
-| `409` | `EXPENSE_RECEIPT_CURRENCY_NOT_PAYOUT_CURRENCY_ERROR` | `{ expenseId, receiptCurrency, payoutCurrency }` | The Expense is in a report, and the receipt currency isn't the report's Payout Currency. |
+| `409` | `EXPENSE_PAYOUT_RATE_NOT_APPLICABLE_ERROR` | `{ expenseId }` | You sent a `payoutRate`, but the Expense is loose or its receipt is in the Payout Currency. |
+| `409` | `EXPENSE_PAYOUT_AMOUNT_OUT_OF_RANGE_ERROR` | `{ expenseId }` | The `payoutAmount` would be more than `1000000000000` minor units. |
 | `409` | `EXPENSE_REPORT_INCOMPLETE_ERROR` | `{ expenseReportId, missingItems }` | The change would leave a `changes_requested` report without an Expense, or an Expense of it without its file, date, or amount. |
 
 A Superadmin can't revoke a Membership whose Reimburser holds Expenses or Expense Reports, and can't delete a User who holds them. See [`DELETE /onboarding/users/:userId/memberships/:organizationId`](/api-reference/onboarding#delete-/onboarding/users/userid/memberships/organizationid).
@@ -313,19 +322,19 @@ A Superadmin can't revoke a Membership whose Reimburser holds Expenses or Expens
 
 An **Expense Report** groups Expenses that one Reimburser asks to be paid back together, by one Entity. It's the only thing in Expenses that has a status: you build it as a `draft`, submit it, and an administrator of the Organization decides it. Each report gets a `number` that's unique in the Organization and is never reused.
 
-A report pays back in its **Payout Currency**, the functional currency of the Entity it was created on. The Payout Currency stays when a draft changes Entity. For now, every Expense in a report must state its receipt in the Payout Currency, and the report pays back each Expense's `receiptAmount`.
+A report pays back in its **Payout Currency**. It starts as the functional currency of the Entity the report was created on, and you can change it while the report is a `draft`. The Payout Currency stays when a draft changes Entity. An Expense whose receipt is in the Payout Currency is paid back its `receiptAmount`. An Expense in another currency is paid back at a [Payout Rate](#payout-rates).
 
 These routes reach only your own reports, in an Organization where you hold a Reimburser. Any Role can use them, including an [email-code session](#sign-in-with-an-email-code). Another person's report reads as not found.
 
 <Note>
-In the Expenses app, select loose Expenses on home and tap **Crear informe con N gastos**. Home lists your reports under **Informes**, each with its number, status, number of expenses, and total. The report's screen shows its status, **Empresa** when you report for more than one Entity, **Moneda de pago**, the total, **Lo que falta**, and its Expenses. It offers the one move its status allows: **Enviar**, **Retirar**, or **Reenviar**. A draft also offers **Eliminar informe**, which discards it and makes its Expenses loose again. A returned or rejected report shows the reviewer's reason and note first.
+In the Expenses app, select loose Expenses on home and tap **Crear informe con N gastos**. Home lists your reports under **Informes**, each with its number, status, number of expenses, and total. The report's screen shows its status, **Empresa** when you report for more than one Entity, **Moneda de pago**, which you can change while it's a draft, the total, **Lo que falta**, and its Expenses. It offers the one move its status allows: **Enviar**, **Retirar**, or **Reenviar**. A draft also offers **Eliminar informe**, which discards it and makes its Expenses loose again. A returned or rejected report shows the reviewer's reason and note first.
 </Note>
 
 ### Statuses
 
 | `status` | Meaning |
 | --- | --- |
-| `draft` | You're building it. You can add and remove Expenses, change its Entity, submit it, or discard it. Every report starts here. |
+| `draft` | You're building it. You can add and remove Expenses, change its Entity or Payout Currency, submit it, or discard it. Every report starts here. |
 | `submitted` | Sent for review. Its Expenses are [frozen](#frozen-expenses). You can withdraw it back to `draft` until it's decided. |
 | `changes_requested` | Returned to you with a reason and a note. Fix its Expenses, add or remove some, then resubmit it. |
 | `approved` | Approved to be paid back. Final. |
@@ -352,7 +361,7 @@ Each action works only from these statuses. Any other status returns `409` with 
 | `withdraw` | `submitted` |
 | `resubmit` | `changes_requested` |
 | `add_expense`, `remove_expense` | `draft`, `changes_requested` |
-| `change_entity`, `discard` | `draft` |
+| `change_entity`, `change_payout_currency`, `discard` | `draft` |
 
 A report is never deleted. A discarded report keeps its number and its history.
 
@@ -465,7 +474,8 @@ A report with an `id` that another report already holds returns `409` with `EXPE
 
 - An Expense that isn't yours returns `404` with `EXPENSE_NOT_FOUND_ERROR`.
 - An Expense already in a report returns `409` with `EXPENSE_IN_EXPENSE_REPORT_ERROR`.
-- An Expense whose receipt states another currency than the Payout Currency returns `409` with `EXPENSE_RECEIPT_CURRENCY_NOT_PAYOUT_CURRENCY_ERROR`. An Expense with no currency yet is accepted.
+- An Expense whose receipt is in another currency than the Payout Currency is accepted, and takes the suggested [Payout Rate](#payout-rates).
+- An Expense whose `payoutAmount` would be more than `1000000000000` returns `409` with `EXPENSE_PAYOUT_AMOUNT_OUT_OF_RANGE_ERROR`.
 - A `changes_requested` report takes only Expenses that hold a file, a date, and an amount. Any other returns `409` with `EXPENSE_REPORT_INCOMPLETE_ERROR`.
 - A report holds at most 1000 Expenses. More returns `409` with `EXPENSE_REPORT_FULL_ERROR`.
 
@@ -473,9 +483,85 @@ A report with an `id` that another report already holds returns `409` with `EXPE
 
 Both answer `200` with the report.
 
-### Change the Entity
+### Change the Entity or the Payout Currency
 
-`PATCH /api/organizations/:organizationId/expense-reports/:expenseReportId` moves a draft to another Entity. Send `{ entityId }`, an Entity your Membership reaches. Any other returns `409` with `EXPENSE_REPORT_ENTITY_OUT_OF_SCOPE_ERROR`. The Payout Currency stays, and the new Entity's Reimbursement Categories judge the `category` Missing Items. **Response** `200`: the report.
+`PATCH /api/organizations/:organizationId/expense-reports/:expenseReportId` changes a draft's Entity, its Payout Currency, or both. Send at least one field.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `entityId` | UUID | The Entity that pays it back. One your Membership reaches. Any other returns `409` with `EXPENSE_REPORT_ENTITY_OUT_OF_SCOPE_ERROR`. |
+| `payoutCurrency` | string | The ISO currency code to pay back in. One that isn't in the [Currency catalog](/api-reference/reference-data#get-/currencies) returns `400` with `EXPENSE_CURRENCY_UNKNOWN_ERROR`. |
+
+- A new Entity keeps the Payout Currency, and its Reimbursement Categories judge the `category` Missing Items. Each Expense keeps its Payout Rate, and gets the new Entity's suggestion. A rate that now differs from its suggestion reads as edited.
+- A new Payout Currency repays every Expense at its new suggested rate. Rates you typed before are dropped.
+- A report that isn't a `draft` returns `409` with `EXPENSE_REPORT_ACTION_NOT_ALLOWED_ERROR`, with `action` `change_entity` or `change_payout_currency`.
+
+**Response** `200`: the report.
+
+```bash
+curl -X PATCH "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expense-reports/$EXPENSE_REPORT_ID" \
+  --cookie cookies.txt \
+  -H "Content-Type: application/json" \
+  -d '{ "payoutCurrency": "USD" }'
+```
+
+### Payout Rates
+
+An Expense whose receipt is in another currency than its report's Payout Currency is paid back at a **Payout Rate**. One unit of the receipt currency equals `payoutRate` units of the Payout Currency. The `payoutAmount` is the `receiptAmount` at that rate, rounded half up to the minor unit of the Payout Currency.
+
+Sintropix suggests the rate from the [Rate Source](/api-reference/fx-rates#rate-sources) of the report's Entity: its published rate on or before the Expense's `expenseDate`. When the source doesn't publish the pair, it [links the two currencies](/api-reference/fx-rates#how-a-lookup-links-two-currencies) through the Entity's functional currency. You can type another rate with [`PATCH /expenses/:expenseId`](#patch-/organizations/organizationid/expenses/expenseid).
+
+| When | What happens to the rate |
+| --- | --- |
+| The Expense joins a report | It takes the suggestion. |
+| You change its `receiptCurrency` | It takes the new suggestion. |
+| You change its `expenseDate` | A rate you typed stays. A suggested rate moves to the new suggestion. |
+| The report changes Entity | The rate stays. Only the suggestion changes. |
+| The report changes Payout Currency | It takes the new suggestion. |
+
+With no suggestion, such as when the Rate Source publishes no rate for the receipt currency, or the Entity's country has no Rate Source, `payoutRate` stays `null`. The Expense lists the `payout_rate` [Missing Item](#missing-items), and the report can't be submitted until you type a rate.
+
+For example, a USD 120.00 receipt in a report that pays back in CLP, with a suggested rate of `931.47`, pays back CLP 111.776. If you type `940`, it pays back CLP 112.800:
+
+```bash
+curl -X PATCH "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expenses/$EXPENSE_ID" \
+  --cookie cookies.txt \
+  -H "Content-Type: application/json" \
+  -d '{ "payoutRate": "940" }'
+```
+
+```json
+{
+  "receiptCurrency": "USD",
+  "receiptAmount": 12000,
+  "payoutCurrency": "CLP",
+  "payoutAmount": 112800,
+  "payoutRate": "940",
+  "suggestedRate": "931.47",
+  "suggestedRateDate": "2026-12-18",
+  "rateSource": "banco_central_de_chile",
+  "payoutRateEdited": true
+}
+```
+
+The answer above shows only the payout fields of the [Expense](#the-expense-object).
+
+#### GET `/organizations/:organizationId/expense-reports/:expenseReportId/payout-rate-suggestion`
+
+Read the rate a receipt would get in this report, before you save it.
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `receiptCurrency` | string | Yes | ISO currency code of the receipt. |
+| `expenseDate` | date (`YYYY-MM-DD`) | Yes | The date of the expense. |
+
+**Response** `200`: `{ suggestedRate }`. `suggestedRate` is `{ rate, rateDate, rateSource }`, or `null` when the receipt is in the Payout Currency or there's no suggestion. `rate` is a decimal string, and `rateDate` is the oldest date of the published rates it uses.
+
+```json
+{
+  "suggestedRate": { "rate": "931.47", "rateDate": "2026-12-18", "rateSource": "banco_central_de_chile" }
+}
+```
 
 ### Withdraw, resubmit, and discard
 
@@ -512,4 +598,5 @@ Read one report with its Expenses, Missing Items, and history. A discarded repor
 | `409` | `EXPENSE_REPORT_FULL_ERROR` | `{ expenseReportId, maxExpenseCount }` | The report would hold more than 1000 Expenses. |
 | `409` | `EXPENSE_IN_EXPENSE_REPORT_ERROR` | `{ expenseId, expenseReportId }` | The Expense is already in a report. |
 | `409` | `EXPENSE_FROZEN_ERROR` | `{ expenseId, expenseReportId, expenseReportStatus }` | The Expense is [frozen](#frozen-expenses). |
-| `409` | `EXPENSE_RECEIPT_CURRENCY_NOT_PAYOUT_CURRENCY_ERROR` | `{ expenseId, receiptCurrency, payoutCurrency }` | The receipt currency isn't the report's Payout Currency. |
+| `409` | `EXPENSE_PAYOUT_AMOUNT_OUT_OF_RANGE_ERROR` | `{ expenseId }` | An Expense's `payoutAmount` would be more than `1000000000000` minor units. |
+| `400` | `EXPENSE_CURRENCY_UNKNOWN_ERROR` | `{ currency }` | The `payoutCurrency` isn't in the [Currency catalog](/api-reference/reference-data#get-/currencies). |
