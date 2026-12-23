@@ -407,6 +407,16 @@ curl -s "https://api.sintropix.com/api/entities/$ENTITY_ID/reports/balance-sheet
   -H "Cookie: <session-cookie>"
 ```
 
+In the app, the Entity's **Balance general** reads as a statement: **Activos** on the left and **Pasivos y patrimonio** on the right. Each side ends on its own total, **Total activos** and **Total pasivos y patrimonio**, on the same bottom line. Below 1024px wide, the sides stack, each with its total at the end.
+
+- Each side opens on the first level of your [chart of accounts](/api-reference/chart-of-accounts#parent-accounts). For example, `1-1 Activos corrientes` and `1-2 Activos no corrientes` show as two groups, each with its subtotal. When your chart has no first-level groups, the assets are listed with no group and the liabilities under **Pasivos**.
+- **Patrimonio** is one group with its accounts and the result of the period.
+- Groups open by default. Every parent account inside them opens folded. Click it to unfold it to its accounts. The folds stay when you change the date.
+- Click an account to open it in the **Libro mayor**.
+- When a name is too long to fit beside its code, the row and its siblings show the name only. Hover the row to see the code.
+
+The group's **Balance general** and **Exportar a Excel** keep one column of rows.
+
 ### Income statement
 
 `GET /api/entities/:entityId/reports/income-statement`
