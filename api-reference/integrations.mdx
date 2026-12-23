@@ -1892,16 +1892,48 @@ Every route lives under `/api/organizations/:organizationId/integrations/:integr
 
 | Mode | What Sintropix reads | What it books |
 | --- | --- | --- |
-| `grouped` (**Agrupado**, the default) | Buk's accounting export (`/accounting/export`): the payroll voucher of the month, with one row per account of the Empresa's chart in Buk and cost center | One line per Ledger Account, Partner, cost center, and side. No worker is read, stored, or booked: Sintropix keeps only each row's code, concept, cost center, and amount before it adds the totals. The cost center books only when you [choose its Dimension](#cost-centers) |
-| `detailed` (**Por persona**) | Buk's per-person accounting export (`/accounting/export_detail`): each worker's lines | Each worker as the [Partner](/api-reference/partners) of their lines. Sintropix finds the Partner by the worker's RUT among the Organization's Partners |
+| `grouped` (**Agrupado**, the default) | Buk's accounting export (`/accounting/export`) of the month, in either [row layout](#export-row-layouts) | One line per Ledger Account, Partner, cost center, and side. No worker is read, stored, or booked: Sintropix keeps only each row's code, concept, cost center, and amount before it adds the totals, even when the export lists one row per worker. The cost center books only when you [choose its Dimension](#cost-centers) |
+| `detailed` (**Por persona**) | Buk's per-person accounting export (`/accounting/export_detail`): each worker's lines, in the per-person [row layout](#export-row-layouts) | Each worker as the [Partner](/api-reference/partners) of their lines. Sintropix finds the Partner by the worker's RUT among the Organization's Partners |
 
 In `grouped` mode Sintropix never asks Buk for the per-person export. Use `detailed` only when you need each worker's balance in the books. Each worker then needs exactly one Partner with their RUT, or the month is refused with `BUK_PAYROLL_WORKERS_UNMATCHED_ERROR`.
 
 You can change the mode at any time. A month already centralized keeps the mode it was booked with.
 
+#### Export row layouts
+
+Each Buk tenant sets the layout of its accounting exports. Sintropix reads two row layouts, and reads every page of the export:
+
+| Layout | Account code | Concept | Cost center | Debit | Credit | Worker | Read in |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `voucher` | `CODIGO` | `CUENTA` | `CENTRO DE COSTOS` | `DEBE` | `HABER` | — | `grouped` |
+| `per_person` | `cuenta_contable` | `glosa` | `centro_costo` | `deber` | `haber` | `rut` | `grouped` and `detailed` |
+
+- **Amounts.** Each amount is a whole, non-negative number, as a JSON number or a numeral with no decimals. An empty side (`""`) reads as zero. A negative or fractional amount is refused.
+- **Other fields.** Sintropix ignores every other field of a row. In `grouped` mode it drops the worker's RUT and name of a `per_person` row before it adds the totals.
+- **A row that fits no layout.** When a row fits none of the layouts the mode reads, the whole month is refused with `424` and `BUK_PAYROLL_EXPORT_UNREADABLE_ERROR`, and nothing is booked. The error names fields, never values:
+  - `params.refusals` lists, for each layout and the closest first, the fields it refused. Each is `{ field, content }`, where `content` is the kind of value the field held: `missing`, `null`, `string`, `negative_number`, `fractional_number`, `number`, `boolean`, `list`, or `object`.
+  - `params.rowFields` lists the field names the row holds, or is `null` when the row nests values, because those keys can be RUTs or names.
+
+  In the app, **Centralizar** names the refused fields of the closest layout, for example *Sintropix no puede leer la contabilidad de Buk de enero de 2026: estos campos no tienen el formato esperado: haber. Escríbenos para revisarlo.* The export's layout is set in Buk, so write to Sintropix support with the month and the fields. Erwin reports the refused fields to the Sintropix team and doesn't work around them.
+
+```json
+{
+  "statusCode": 424,
+  "code": "BUK_PAYROLL_EXPORT_UNREADABLE_ERROR",
+  "params": {
+    "year": 2026,
+    "month": 1,
+    "refusals": [
+      { "rowLayout": "per_person", "refusedFields": [{ "field": "haber", "content": "negative_number" }] }
+    ],
+    "rowFields": ["rut", "last_name", "first_name", "area_full_name", "cuenta_contable", "deber", "haber", "centro_costo", "glosa", "item_code"]
+  }
+}
+```
+
 #### Cost centers
 
-Buk's grouped export names a cost center (`CENTRO DE COSTOS`) on each expense row, and none on the liability rows. To book your payroll expense by cost center, choose the [Dimension](/api-reference/dimensions) of the Organization that holds your cost centers in `costCenterDimensionId` (**Dimensión de centro de costo** in the app). Each of its values must use the Buk cost center as its code.
+Buk names a cost center on each expense row of its export (`CENTRO DE COSTOS` or `centro_costo`, depending on the [row layout](#export-row-layouts)), and none on the liability rows. To book your payroll expense by cost center, choose the [Dimension](/api-reference/dimensions) of the Organization that holds your cost centers in `costCenterDimensionId` (**Dimensión de centro de costo** in the app). Each of its values must use the Buk cost center as its code.
 
 Centralizing then tags each line with the value whose code is the row's cost center, and books one line per Ledger Account, Partner, cost center, and side:
 
@@ -1912,10 +1944,10 @@ Centralizing then tags each line with the value whose code is the row's cost cen
 | `CODIGO 2105-02`, no cost center, credit 1,500,000 | `2105-02`, no Dimension Value, credit 1,500,000 |
 
 - **No Dimension.** With `costCenterDimensionId` set to `null`, the default, every line books with no Dimension Value.
-- **Rows with no cost center**, such as the liabilities, book with no Dimension Value. So does the [bridge Entry](#the-puente-leyes-sociales).
+- **Rows with no cost center**, such as the liabilities, or a tenant whose export names none, book with no Dimension Value. So does the [bridge Entry](#the-puente-leyes-sociales).
 - **A missing value.** When the month names a cost center that no value of the Dimension has as its code, the whole month is refused with `BUK_PAYROLL_COST_CENTERS_NOT_FOUND_ERROR`, and nothing is booked. `params.costCenterCodes` lists every missing code. Create those values in the Dimension, with the cost center as the code, and centralize again. In the app, **Centralizar** names the missing codes, for example *Buk usa en octubre de 2026 centros de costo que la dimensión no tiene: 100501. Créalos con esos códigos y vuelve a centralizar.*
 - **An inactive value.** When a cost center of the month names an [inactive value](/api-reference/dimensions#active-and-inactive-values), the whole month is refused with `BUK_PAYROLL_COST_CENTERS_INACTIVE_ERROR`, and nothing is booked. `params.costCenterCodes` lists every inactive code. Sintropix checks for missing values first, then for inactive ones. Activate the values, or fix the cost center in Buk, and centralize again. In the app, **Centralizar** names the inactive codes, for example *Buk usa en octubre de 2026 centros de costo inactivos: 100501. Actívalos o corrige el centro de costo en Buk y vuelve a centralizar.*
-- **Por persona.** The `detailed` mode doesn't read cost centers yet, so its lines book with no Dimension Value even when you choose a Dimension.
+- **Por persona.** The `detailed` mode reads the cost center too, and tags each worker's lines the same way.
 
 A Dimension that a config uses can't be deleted: the delete answers `409` with `DIMENSION_IN_USE_ERROR`. Choose **Sin centro de costo**, or send `costCenterDimensionId: null`, first.
 
@@ -1929,12 +1961,12 @@ With the bridge on, each mapping marked `includeInBridge` (**Al puente** in the 
 
 A mapping books one Buk account code to one Ledger Account of the Entity, with an optional Partner. Some codes mean two things: code `9` is Fonasa or an Isapre. Tell them apart by the concept in `bukConceptMatch`, matched regardless of case and of the spaces around it.
 
-The code and the concept come from different columns of each export:
+The code and the concept come from different columns of each [row layout](#export-row-layouts):
 
-| Mode | Account code (`bukAccountCode`) | Concept (`bukConceptMatch`) |
+| Layout | Account code (`bukAccountCode`) | Concept (`bukConceptMatch`) |
 | --- | --- | --- |
-| `grouped` | `CODIGO`, the account code of the Empresa's chart in Buk | `CUENTA`, the name of that account. The `GLOSA` of the grouped export is the memo of the whole voucher, so Sintropix doesn't read it |
-| `detailed` | `cuenta_contable` | `glosa` |
+| `voucher` | `CODIGO`, the account code of the Empresa's chart in Buk | `CUENTA`, the name of that account. The `GLOSA` of a voucher row is the memo of the whole voucher, so Sintropix doesn't read it |
+| `per_person` | `cuenta_contable` | `glosa` |
 
 So when you change the mode, check that your mappings use the codes and concepts of the new mode's export. The `unmappedConcepts` of a [refused month](#the-months) list them as Sintropix reads them. A mapping of the code and its concept wins. A mapping of the code alone takes every other concept of that code.
 
@@ -2146,6 +2178,7 @@ curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/integ
 | `422` | `BUK_PAYROLL_COST_CENTERS_NOT_FOUND_ERROR` | The month names cost centers that no value of the config's Dimension has as its code. `params: { year, month, dimensionId, costCenterCodes }` |
 | `422` | `BUK_PAYROLL_COST_CENTERS_INACTIVE_ERROR` | The month names cost centers whose value of the config's Dimension is [inactive](/api-reference/dimensions#active-and-inactive-values). `params: { year, month, dimensionId, costCenterCodes }` |
 | `422` | `BUK_PAYROLL_WORKERS_UNMATCHED_ERROR` | `detailed` mode only: some workers' RUTs match no Partner of the Organization, or more than one. `params: { year, month, unmatchedWorkerRuts }` |
+| `424` | `BUK_PAYROLL_EXPORT_UNREADABLE_ERROR` | A row of Buk's export fits none of the [row layouts](#export-row-layouts) the mode reads. `params: { year, month, refusals, rowFields }`, each refusal `{ rowLayout, refusedFields }` |
 
 
 ### Disconnect Buk
