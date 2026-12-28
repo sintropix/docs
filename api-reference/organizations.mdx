@@ -169,6 +169,7 @@ When `groupRateSource` is `null`, the group reads the Rate Source of its parent'
 
 - Anyone who writes the Organization's books can call it, from a session or an API key: the `staff` and `client` Roles. A `viewer` receives `403` with `PERMISSION_DENIED_ERROR`, and a User outside the Organization receives `404` with `ORGANIZATION_NOT_FOUND_ERROR`.
 - An API key [scoped to listed Entities](/guides/api-keys#key-scope) receives `403` with `PERMISSION_DENIED_ERROR`.
+- A [Member of listed Entities](/api-reference/overview#entity-scope) receives `403` with `PERMISSION_DENIED_ERROR` whatever their Role, from a session or any API key, even when the Membership lists every Entity.
 
 **Body.** Unknown keys are rejected with `400`.
 
@@ -341,7 +342,7 @@ curl https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/members \
 | --- | --- | --- |
 | `ORGANIZATION_NOT_FOUND_ERROR` | `404` | No Organization has this id, or you are not a member of it on the website, group Rate Source, logo, and role routes. |
 | `ORGANIZATION_LOGO_NOT_FOUND_ERROR` | `404` | The Organization has no `website`, or its site shows no usable icon. |
-| `PERMISSION_DENIED_ERROR` | `403` | On the website route: the caller is not `staff` in the Organization, or uses an API key scoped to listed Entities. On the group Rate Source route: the caller is a `viewer`, or uses an API key scoped to listed Entities. On the role route: the caller uses an API key scoped to listed Entities. |
+| `PERMISSION_DENIED_ERROR` | `403` | On the website route: the caller is not `staff` in the Organization, or uses an API key scoped to listed Entities. On the group Rate Source route: the caller is a `viewer`, is a Member of listed Entities, or uses an API key scoped to listed Entities. On the role route: the caller uses an API key scoped to listed Entities. |
 | `ORGANIZATION_NAME_ALREADY_EXISTS_ERROR` | `409` | Another Organization already uses this name, ignoring case. |
 | `ORGANIZATION_NOT_EMPTY_ERROR` | `409` | The Organization still holds data, such as an Entity, a Group Account, or a Dimension. |
 | `ORGANIZATION_HAS_INTEGRATIONS_ERROR` | `409` | The Organization holds an [Integration](/api-reference/integrations), a Mailbox included. |

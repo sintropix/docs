@@ -667,7 +667,7 @@ curl "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expense-repor
 
 #### PUT `/organizations/:organizationId/expense-report-admins`
 
-Replace the whole set of admins. A member with the `staff` or `client` Role can call it.
+Replace the whole set of admins. A member with the `staff` or `client` Role whose Membership reaches all Entities can call it. A [Member of listed Entities](/api-reference/overview#entity-scope) gets `403` with `PERMISSION_DENIED_ERROR`, whatever their Role and the key they use.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
