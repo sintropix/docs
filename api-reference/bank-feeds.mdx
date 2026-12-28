@@ -422,6 +422,32 @@ The Additional Information holds these lines, in this order, each only when the 
 | `Código de referencia Mercado Pago` | Your external reference (`EXTERNAL_REFERENCE`) |
 | `ID orden Mercado Pago` | The order id (`ORDER_ID`) |
 
+**Payout recipient**
+
+The release report doesn't say who received a payout or why. Mercado Pago's withdrawals report (**Retiros**) does. After the Movements land, a sync reads that report for the payouts that don't have a recipient yet, and adds the recipient to each payout's Additional Information.
+
+- Sintropix reads the withdrawals report only when your Mercado Pago authorization grants access to it. Without that access, payouts land with the release report lines only, and the sync doesn't fail.
+- Mercado Pago doesn't document which permission opens the withdrawals report. A sync tries again each time, so an authorization that gains access is read with no other step. To authorize again, disconnect Mercado Pago, connect it again, and feed the same Bank Account from a start date. The Movements already landed stay.
+- A payout gets its lines only when the withdrawals report states the same id as the payout's `SOURCE_ID`. A payout with no match keeps the lines it landed with.
+- Every payout from the feed start date on gets its lines, including payouts that landed before. The Movement isn't restated.
+- Once a payout has any of these lines, a later sync doesn't read it again, and the lines stay even when a later sync can't read the withdrawals report.
+- When the account has no withdrawals report settings yet, the first sync that reads it creates them. Settings that already exist are never changed.
+- When no report in the account's list covers the payouts, the sync asks Mercado Pago for one. Mercado Pago may email you when that report is ready.
+- A sync waits up to two minutes for a report it asked for. A report that takes longer is read by the next sync.
+- A withdrawals report that fails or comes in an unexpected format leaves the payouts as they landed. It never fails the sync.
+
+These lines contain personal data of the recipient. Anyone who can read the Movement sees them.
+
+The Additional Information of a payout holds these lines, in this order, each only when the withdrawals report states a value:
+
+| Label | Value |
+| --- | --- |
+| `Titular de la cuenta de destino Mercado Pago` | The holder of the account the payout went to, as Mercado Pago masks it |
+| `Documento del titular Mercado Pago` | The holder's document type and number, such as `RUT 76123456-7` |
+| `Banco de destino Mercado Pago` | The bank the payout went to |
+| `Últimos dígitos de la cuenta de destino Mercado Pago` | The last digits of the account the payout went to |
+| `Motivo del retiro Mercado Pago` | The reason for the payout, up to 500 characters |
+
 ### Plaid
 
 A Plaid Integration reads a US bank login through [Plaid](https://plaid.com). Connect it with [Plaid Link](/api-reference/integrations#post-/integrations/plaid/link-tokens), then map the accounts you want in your books. You don't have to map every account: leave out the ones you don't need, such as a cash sweep account.
