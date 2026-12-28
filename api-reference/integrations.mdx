@@ -65,6 +65,15 @@ In the app, open **Configuración → Integraciones** and click **Conectar integ
 
 If your Role in the Organization is `viewer`, **Conectar integración** is unavailable and the catalog doesn't open. Hover over or focus the button to read why: **Tu acceso a la empresa es de solo lectura, así que no puedes conectar integraciones.** (Your access to the company is read-only, so you can't connect integrations.) Ask someone with the `client` or `staff` Role to connect it.
 
+If your Membership lists its Entities (see [Entity Scope](/api-reference/overview#entity-scope)), the app doesn't offer what manages the Organization, whatever your Role:
+
+- **Conectar integración** lists only the [Portal Logins](#portal-logins), such as a Bank Login, because each one belongs to one of your Entities. Connect one for your own Entity as usual.
+- An Integration's panel has no actions menu, and its files section is hidden. The Feeds of your Entities keep their actions.
+- The Google Sheets export has no **Sincronizar ahora**, and Buk offers no linking, unlinking, or centralizing of an Empresa.
+- Settings that manage the Organization stay visible but disabled, with the reason **Solo puede cambiarlo quien tiene acceso a todas las entidades de la empresa.** (Only someone with access to all the company's entities can change it.) That covers an Integration's purpose, the Google Sheets export settings, the Buk settings and mappings, the group's Rate Source on **Empresa**, and the Expense Report Admins in **Informes de rendición**.
+
+Ask someone whose Membership reaches all Entities to make those changes.
+
 Connecting asks for no Entity. When the connection is stored, its panel opens on the step it still lacks, where you route it to the Entities (**Entidades legales**) of the Organization. For a document Provider, pick the Source each Document Family lands in, from the Sources of every Entity grouped by Entity, and the date to read from. You can also create a Source in any Entity. For a bank Provider, link each of its accounts to a Bank Account of any Entity, or create one in the Entity you pick. Until you finish that step, the list shows the connection as **Falta elegir fuentes** or **Falta elegir cuentas**.
 
 The list shows every connection of the Organization. Each Integration's row names the Entities its feeds reach, or **Sin asignar** until a feed routes it. A Portal Login's row names its own Entity.
