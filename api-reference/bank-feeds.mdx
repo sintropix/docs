@@ -375,12 +375,13 @@ The Additional Information holds these detail lines, in this order, each only wh
 
 ### Mercado Pago
 
-A Mercado Pago feed mirrors the account's available money. Each sync reads Mercado Pago's release report, which lists every movement of that money: payments net of fees, purchases paid from the balance, payouts, refunds, credit repayments, and holds.
+A Mercado Pago feed mirrors the account's available money. Each sync reads Mercado Pago's release reports, which list every movement of that money: payments net of fees, purchases paid from the balance, payouts, refunds, credit repayments, and holds.
 
 - Each sync covers the days from the feed start date to the end of yesterday, so the feed runs about a day behind.
-- Each sync can leave a release report in the account's list of reports in Mercado Pago, marked as manual.
-- Every row of the report lands as a Movement.
-- Sintropix refuses a report whose running balance does not chain from one row to the next, and checks the landed Movements against the report's closing balance.
+- A sync reads up to 88 days in one release report. A longer span is read as consecutive reports of 60 days each, counted from the feed start date, plus a last report that ends yesterday.
+- Sintropix reuses a release report already in the account's list of reports when it covers the days a sync needs. Otherwise the sync asks Mercado Pago for one, which appears in that list marked as manual.
+- Every row lands as a Movement exactly once, even when two reports overlap.
+- Sintropix refuses a report whose running balance does not chain from one row to the next. Each report must close at the balance the next one opens with, and the landed Movements are checked against the closing balance of the last report.
 - Before you map the account, the discovered account shows the closing balance of the newest release report. It shows `0` when the account has no release report yet.
 
 The Mercado Pago Integration renews its authorization on its own before a sync reads.
