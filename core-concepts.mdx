@@ -29,7 +29,7 @@ Sintropix introduces a small set of concepts that shape how your financial data 
     - **`viewer`**: reads only
     - **`reimburser`**: reads no books, and only reports their own expenses to be paid back. See [Expenses](/api-reference/expenses)
 
-    A Superadmin can limit a Membership to some entities of the Organization (**Solo estas**). Its holder works only with the books of those entities, whatever their Role: they see the Chat and the Bandeja for those entities, but not Tareas, **Intercompañía**, or the consolidated reports, and they can't call Erwin in the Chat or in Slack. See [Entity Scope](/api-reference/overview#entity-scope).
+    A Superadmin can limit a Membership to some entities of the Organization (**Solo estas**). Its holder works only with the books of those entities, whatever their Role: they see the Chat and the Bandeja for those entities, but not Tareas, **Intercompañía**, or the consolidated reports, and they can't call Erwin in the Chat or in Slack. They can't manage the Organization either: in **Configuración**, its settings show disabled with the reason, and they can only connect a [Portal Login](/api-reference/integrations#portal-logins) for their own entities. See [Entity Scope](/api-reference/overview#entity-scope).
 
     Moving an entity to another Organization moves its access with it. See the [Organizations API](/api-reference/organizations) and [Access and roles](/api-reference/overview#access-and-roles).
 
