@@ -386,6 +386,42 @@ A Mercado Pago feed mirrors the account's available money. Each sync reads Merca
 
 The Mercado Pago Integration renews its authorization on its own before a sync reads.
 
+**Report columns**
+
+Sintropix reads the release report's columns by name, so they can come in any order. The report must hold these 15 columns: `DATE`, `SOURCE_ID`, `DESCRIPTION`, `NET_CREDIT_AMOUNT`, `NET_DEBIT_AMOUNT`, `GROSS_AMOUNT`, `MP_FEE_AMOUNT`, `TAXES_AMOUNT`, `PAYMENT_METHOD`, `TRANSACTION_APPROVAL_DATE`, `BUSINESS_UNIT`, `SUB_UNIT`, `BALANCE_AMOUNT`, `PAYMENT_METHOD_TYPE`, and `PURCHASE_ID`. It can also hold any of these optional columns:
+
+| Column | What it adds |
+| --- | --- |
+| `PAYOUT_BANK_ACCOUNT_NUMBER` | The bank account a payout went to |
+| `EXTERNAL_REFERENCE` | Your own reference for the payment |
+| `ORDER_ID` | The id of the order the payment belongs to |
+
+A report that misses a required column, repeats a column, or holds any other column fails the sync with `424` and `BANK_FEED_PROVIDER_FAILURE_ERROR`.
+
+The columns come from the release report settings of your Mercado Pago account. When the account has no settings yet, the first sync creates them with the 15 required columns only. To get the optional columns, add them to those settings in Mercado Pago. A change reaches only the reports requested after it, so it shows up on the next sync that reads a new report.
+
+When a later report brings a new value for a Movement that already landed, the sync updates the Movement's Additional Information. The Movement itself isn't restated, and lines a person added stay. If you take an optional column out of the settings, its line leaves the Movement the same way.
+
+The Additional Information holds these lines, in this order, each only when the report states a value:
+
+| Label | Value |
+| --- | --- |
+| `Fuente` | Where Sintropix read the movement: `Mercado Pago release report` |
+| `ID operación Mercado Pago` | Mercado Pago's id for the operation (`SOURCE_ID`) |
+| `Tipo Mercado Pago` | The movement type at Mercado Pago (`DESCRIPTION`) |
+| `Monto bruto Mercado Pago` | The gross amount (`GROSS_AMOUNT`) |
+| `Comisión Mercado Pago` | Mercado Pago's fee (`MP_FEE_AMOUNT`) |
+| `Impuestos Mercado Pago` | The taxes withheld (`TAXES_AMOUNT`) |
+| `Medio de pago Mercado Pago` | The payment method (`PAYMENT_METHOD`) |
+| `Tipo de medio de pago Mercado Pago` | The payment method type (`PAYMENT_METHOD_TYPE`) |
+| `Fecha aprobación Mercado Pago` | When the payment was approved (`TRANSACTION_APPROVAL_DATE`) |
+| `Unidad de negocio Mercado Pago` | The business unit (`BUSINESS_UNIT`) |
+| `Subunidad Mercado Pago` | The sub-unit (`SUB_UNIT`) |
+| `ID compra Mercado Pago` | The purchase id (`PURCHASE_ID`) |
+| `Cuenta de destino del retiro Mercado Pago` | On a payout, the bank account it went to (`PAYOUT_BANK_ACCOUNT_NUMBER`) |
+| `Código de referencia Mercado Pago` | Your external reference (`EXTERNAL_REFERENCE`) |
+| `ID orden Mercado Pago` | The order id (`ORDER_ID`) |
+
 ### Plaid
 
 A Plaid Integration reads a US bank login through [Plaid](https://plaid.com). Connect it with [Plaid Link](/api-reference/integrations#post-/integrations/plaid/link-tokens), then map the accounts you want in your books. You don't have to map every account: leave out the ones you don't need, such as a cash sweep account.
