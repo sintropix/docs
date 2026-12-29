@@ -1,0 +1,360 @@
+---
+title: "Sintropix Fixed Assets API: Register, Depreciation, and Classes"
+sidebarTitle: "Fixed Assets"
+description: "List an Entity's Fixed Assets and the purchases still to configure, read one asset with its depreciation schedule, create an asset from its acquisition line, and manage Fixed Asset Classes."
+---
+
+import AppLink from "/snippets/app-link.mdx"
+
+A Fixed Asset is something an Entity buys to use for more than a year, such as a vehicle or a computer. Sintropix spreads its cost over the useful life of its Fixed Asset Class and posts one depreciation entry per month. See [Fixed Asset](/core-concepts) in Core Concepts for how the schedule is built.
+
+You build an asset in three parts:
+
+1. A [Fixed Asset Class](#fixed-asset-classes) states the useful life and the three accounts depreciation uses.
+2. The purchase is booked as a debit on an asset account with the sub-type `fixed_asset`, usually by booking a purchase [Invoice](/api-reference/invoices). Until it becomes an asset, that line is listed as **to configure**.
+3. You [create the Fixed Asset](#post-/api/entities/entityid/fixed-assets) from that acquisition line. Sintropix writes its depreciation entries at once.
+
+<AppLink
+  url="https://app.sintropix.com/{entityId}/fixed-assets"
+  note="The register lives under Contabilidad, in Activos fijos. One asset opens at /{entityId}/fixed-assets/{fixedAssetId}, and the classes live at /{entityId}/settings/fixed-asset-classes."
+/>
+
+## Amounts and currency
+
+Every amount on this page is an integer in the minor unit of the Entity's functional currency. CLP has no decimals, so `5400000` is $5.400.000. The asset detail names the currency in `functionalCurrency`.
+
+## Access
+
+The routes on this page are Entity routes. They need the `books` permission in the Entity's Organization: `books` read for `GET`, and `books` write for `POST`, `PATCH`, and `DELETE`. A `viewer` reads Fixed Assets and classes but can't write them, and a write returns `403` with `PERMISSION_DENIED_ERROR`. A read-only API key reads them too. An Entity outside your Organizations returns `404`. See [Authentication](/api-reference/overview).
+
+## GET /api/entities/:entityId/fixed-assets
+
+List the register of an Entity: the Fixed Assets it holds, and the acquisition lines still to configure. The list comes in pages.
+
+- **Path param:** `entityId` (UUID)
+- **Query params:** unknown params are refused with `400`
+
+| Param | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `view` | enum | No | `all` | `all` for both kinds of rows, `to_configure` for the acquisition lines that aren't an asset yet, or `registered` for the Fixed Assets |
+| `search` | string | No | | Up to 100 characters, trimmed. A Fixed Asset matches on its code, its name, its class name, its Invoice number, its Partner name, or the digits of its cost. A line to configure matches on its description, its account code or name, its Invoice number, its Partner name, or the digits of its cost |
+| `fixedAssetClassId` | UUID | No | | Only the assets of this class, and the lines to configure on the class's asset account |
+| `assetLedgerAccountId` | UUID | No | | Only the rows on this asset account |
+| `sourceKind` | enum | No | | `invoice` for rows that come from a booked Invoice, or `ledger_entry` for rows that come from any other Ledger Entry, such as a manual entry |
+| `sort` | enum | No | `acquisition_date` | `acquisition_date`, `name`, `acquisition_cost`, or `carrying_amount`. A line to configure sorts by its description for `name`, and by its cost for `carrying_amount` |
+| `sortDirection` | enum | No | `desc` | `asc` or `desc` |
+| `limit` | integer | No | `50` | Rows per page, from 1 to 100 |
+| `cursor` | string | No | | The `nextCursor` of the previous page. Send it with the same `sort` and `sortDirection`. A cursor that doesn't match them, or that isn't valid, returns `400` |
+
+Rows of both kinds are sorted together. Rows with the same sort value keep a stable order across pages.
+
+- **Success response:** the page below
+- **Status:** 200
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `fixedAssets` | array | The rows of the page. Each row is a [Fixed Asset row](#fixed-asset-row) (`kind: "registered"`) or a [row to configure](#row-to-configure) (`kind: "to_configure"`) |
+| `nextCursor` | string or null | Send it as `cursor` to read the next page. `null` on the last page |
+| `toConfigureCount` | integer | How many lines to configure match the filters, across all pages |
+| `registeredCount` | integer | How many Fixed Assets match the filters, across all pages |
+
+`toConfigureCount` and `registeredCount` always count both kinds, whatever `view` you send.
+
+```bash
+curl "https://api.sintropix.com/api/entities/$ENTITY_ID/fixed-assets?view=registered&sort=name&sortDirection=asc" \
+  -H "x-api-key: $SINTROPIX_API_KEY"
+```
+
+### Fixed Asset row
+
+A row with `kind: "registered"` carries the [Fixed Asset fields](#fixed-asset-fields), plus:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `kind` | string | Always `registered` |
+| `fixedAssetClass` | object | The class: `{ id, name }` |
+| `ledgerEntryId` | UUID | The Ledger Entry that holds the acquisition line |
+| `sourceKind` | enum | `invoice` or `ledger_entry` |
+| `invoice` | object or null | The booked Invoice the purchase comes from: `{ id, documentNumber }`. `null` when `sourceKind` is `ledger_entry` |
+| `partner` | object or null | The Invoice's Partner: `{ id, name, website }`. `null` when there's no Invoice |
+| `accumulatedDepreciation` | integer | Depreciation recognized so far. See [Figures](#figures) |
+| `carryingAmount` | integer | Cost less accumulated depreciation |
+| `derivedState` | enum | `depreciating`, `fully_depreciated`, or `schedule_incomplete`. See [Figures](#figures) |
+
+### Row to configure
+
+A row with `kind: "to_configure"` is a debit line, on an asset account with the sub-type `fixed_asset`, of an active common Ledger Entry, that no Fixed Asset uses yet. A line of a [Basis](/api-reference/bases) Entry is never listed.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `kind` | string | Always `to_configure` |
+| `id` | UUID | The acquisition line's id. Send it as `acquisitionLedgerEntryLineId` to create the asset |
+| `description` | string | The Invoice's memo, else the Ledger Entry's memo, else the account name |
+| `acquisitionDate` | ISO date | The Ledger Entry's date |
+| `acquisitionCost` | integer | The line's amount |
+| `assetLedgerAccount` | object | The account of the line: `{ id, code, name }` |
+| `ledgerEntryId` | UUID | The Ledger Entry that holds the line |
+| `sourceKind` | enum | `invoice` or `ledger_entry` |
+| `invoice` | object or null | `{ id, documentNumber }`, or `null` |
+| `partner` | object or null | `{ id, name, website }`, or `null` |
+
+## GET /api/entities/:entityId/fixed-assets/:fixedAssetId
+
+Read one Fixed Asset with its class, its figures, and every depreciation entry it wrote.
+
+- **Path params:** `entityId` (UUID), `fixedAssetId` (UUID)
+- **Success response:** the detail below
+- **Status:** 200
+- **Not found:** `404` with `FIXED_ASSET_NOT_FOUND` when the Entity has no Fixed Asset with that id
+
+The detail carries the [Fixed Asset fields](#fixed-asset-fields), plus:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `fixedAssetClass` | object | The full [Fixed Asset Class](#the-fixed-asset-class-object), with its accounts |
+| `functionalCurrency` | string | The Entity's functional currency, an ISO 4217 code such as `CLP` |
+| `ledgerEntryId` | UUID | The Ledger Entry that holds the acquisition line |
+| `sourceKind` | enum | `invoice` or `ledger_entry` |
+| `invoice` | object or null | `{ id, documentNumber }`, or `null` |
+| `partner` | object or null | `{ id, name, website }`, or `null` |
+| `elapsedUsefulLifeMonths` | integer | Months of the useful life used so far. See [Figures](#figures) |
+| `totalUsefulLifeMonths` | integer | The class's useful life in months |
+| `accumulatedDepreciation` | integer | Depreciation recognized so far |
+| `carryingAmount` | integer | Cost less accumulated depreciation |
+| `scheduleDifference` | integer | What the depreciation entries no longer cover. `0` when the schedule is complete |
+| `derivedState` | enum | `depreciating`, `fully_depreciated`, or `schedule_incomplete` |
+| `depreciationEntries` | array | Every depreciation entry of the asset, oldest first. See below |
+
+Each item in `depreciationEntries`:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `ledgerEntryId` | UUID | The depreciation [Ledger Entry](/api-reference/ledger-entries) |
+| `fixedAssetId` | UUID | The asset |
+| `entityId` | UUID | The Entity |
+| `entryDate` | ISO date | The entry's date, the last day of its month |
+| `memo` | string or null | The entry's memo, such as `Depreciación EC-001 2026-10` |
+| `status` | enum | The entry's status: `active`, `scheduled`, `reversed`, `deleted`, or `cancelled` |
+| `functionalAmount` | integer | The month's charge |
+| `debitLedgerAccount` | object | The depreciation expense account: `{ id, code, name }` |
+| `creditLedgerAccount` | object | The accumulated depreciation account: `{ id, code, name }` |
+| `createdAt` | ISO datetime | When the entry was linked to the asset |
+| `updatedAt` | ISO datetime | Last change to the link |
+
+```bash
+curl https://api.sintropix.com/api/entities/$ENTITY_ID/fixed-assets/$FIXED_ASSET_ID \
+  -H "x-api-key: $SINTROPIX_API_KEY"
+```
+
+### Fixed Asset fields
+
+Both the list row and the detail carry these fields:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | UUID | Fixed Asset id |
+| `entityId` | UUID | The Entity |
+| `fixedAssetClassId` | UUID | The class |
+| `code` | string | Asset code, unique in the Entity, such as `EC-001` |
+| `name` | string | Asset name |
+| `acquisitionDate` | ISO date | The date of the acquisition line's Ledger Entry |
+| `depreciationStartDate` | ISO date | The first month that gets a charge. On or after `acquisitionDate` |
+| `acquisitionCost` | integer | The acquisition line's amount |
+| `residualValue` | integer | The part of the cost that is never depreciated |
+| `acquisitionLedgerEntryLineId` | UUID | The acquisition line |
+| `openingAccumulatedDepreciation` | integer | Depreciation brought from a previous system. `0` when there is none |
+| `openingElapsedMonths` | integer | Months of the useful life that opening depreciation used. `0` when there is none |
+| `createdAt` | ISO datetime | Creation time |
+| `updatedAt` | ISO datetime | Last update time |
+
+### Figures
+
+Sintropix computes the figures on each read:
+
+- **`accumulatedDepreciation`** is `openingAccumulatedDepreciation` plus the charges of the depreciation entries that are `active`. A Scheduled Entry counts once it books, and a reversed, deleted, or cancelled entry doesn't count.
+- **`carryingAmount`** is `acquisitionCost` less `accumulatedDepreciation`.
+- **`scheduleDifference`** is `acquisitionCost` less `residualValue`, less `accumulatedDepreciation`, less the charges of the entries still `scheduled`.
+- **`derivedState`** is `schedule_incomplete` when `scheduleDifference` isn't `0`, for example because a depreciation entry was deleted or reversed. Otherwise it's `fully_depreciated` when `accumulatedDepreciation` equals `acquisitionCost` less `residualValue`, and `depreciating` before that.
+- **`elapsedUsefulLifeMonths`** counts the months from the month of `depreciationStartDate` to the current month in Chile, plus `openingElapsedMonths`, up to the class's useful life.
+
+In the app, `depreciating` shows as **Activo**, `fully_depreciated` as **Depreciado**, `schedule_incomplete` as **Revisar calendario**, and a row to configure as **Por configurar**.
+
+## GET /api/entities/:entityId/fixed-assets/candidates/:acquisitionLedgerEntryLineId
+
+Read one line to configure, with the classes you can create its asset in.
+
+- **Path params:** `entityId` (UUID), `acquisitionLedgerEntryLineId` (UUID)
+- **Success response:** `{ candidate, eligibleFixedAssetClasses }`
+- **Status:** 200
+- **Not found:** `404` with `FIXED_ASSET_CANDIDATE_NOT_FOUND` when the line isn't to configure, for example because an asset already uses it
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `candidate` | object | The [row to configure](#row-to-configure) |
+| `eligibleFixedAssetClasses` | array | The [Fixed Asset Classes](#the-fixed-asset-class-object) whose asset account is the line's account, sorted by name. Empty when no class uses that account yet |
+
+## POST /api/entities/:entityId/fixed-assets
+
+Create a Fixed Asset from a line to configure. In the same transaction, Sintropix writes one depreciation entry per month left of the useful life. An entry dated today or earlier is booked as an active entry. A later one is created as a [Scheduled Entry](/api-reference/ledger-entries#scheduled-entries) that books on its date. Each entry debits the class's depreciation expense account and credits its accumulated depreciation account.
+
+- **Path param:** `entityId` (UUID)
+- **Body:** unknown fields are refused
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | UUID | Yes | Client-supplied idempotency id. A retry with the same id returns `409` with `FIXED_ASSET_ALREADY_EXISTS` |
+| `acquisitionLedgerEntryLineId` | UUID | Yes | The line to configure. Its entry's date becomes `acquisitionDate`, and its amount becomes `acquisitionCost` |
+| `fixedAssetClassId` | UUID | Yes | The class. Its asset account must be the line's account |
+| `code` | string | Yes | Asset code, unique in the Entity. Trimmed, and it can't be blank |
+| `name` | string | Yes | Asset name. Trimmed, and it can't be blank |
+| `depreciationStartDate` | ISO date | Yes | The first month that gets a charge. On or after the acquisition date |
+| `residualValue` | integer | Yes | Zero or more, and less than the cost |
+| `openingAccumulatedDepreciation` | integer | No | Depreciation brought from a previous system. Defaults to `0` |
+| `openingElapsedMonths` | integer | No | Months of the useful life that opening depreciation used. Defaults to `0` |
+
+The two opening values can't change after creation. See [Fixed Asset](/core-concepts) in Core Concepts for the rules they follow.
+
+- **Success response:** the asset's [detail](#get-/api/entities/entityid/fixed-assets/fixedassetid)
+- **Status:** 201
+
+```bash
+curl -X POST https://api.sintropix.com/api/entities/$ENTITY_ID/fixed-assets \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: $SINTROPIX_API_KEY" \
+  -H "x-audit-actor: my-agent" \
+  -H "x-audit-reason: Notebooks purchased in October" \
+  -d '{
+    "id": "5c1f7a52-3d2e-4b8a-9f0e-2a6b1c4d8e10",
+    "acquisitionLedgerEntryLineId": "0f9e8d7c-6b5a-4c3d-8e2f-1a0b9c8d7e6f",
+    "fixedAssetClassId": "7a6b5c4d-3e2f-4a1b-8c0d-9e8f7a6b5c4d",
+    "code": "EC-001",
+    "name": "Notebook MacBook Pro 14",
+    "depreciationStartDate": "2026-10-15",
+    "residualValue": 0
+  }'
+```
+
+## PATCH /api/entities/:entityId/fixed-assets/:fixedAssetId
+
+Change an asset's code or name. Nothing else changes, and no entry is written.
+
+- **Path params:** `entityId` (UUID), `fixedAssetId` (UUID)
+- **Body:** at least one of `code` and `name`. Each is trimmed and can't be blank. Unknown fields are refused
+- **Success response:** the asset's [detail](#get-/api/entities/entityid/fixed-assets/fixedassetid)
+- **Status:** 200
+
+A code another asset of the Entity uses returns `409` with `FIXED_ASSET_CODE_ALREADY_EXISTS`.
+
+## Fixed Asset Classes
+
+A Fixed Asset Class states the depreciation policy its assets share: a useful life and three accounts. A class belongs to one Entity, and its name is unique in the Entity.
+
+| Account | Field | Account it takes |
+| --- | --- | --- |
+| Asset (**Cuenta de activo fijo**) | `assetLedgerAccountId` | An `asset` account with the sub-type `fixed_asset` |
+| Accumulated depreciation (**Cuenta de depreciación acumulada**) | `accumulatedDepreciationLedgerAccountId` | An `asset` account other than the asset account, and not the [Suspense Account](/api-reference/chart-of-accounts#the-suspense-account) |
+| Depreciation expense (**Cuenta de gasto por depreciación**) | `depreciationExpenseLedgerAccountId` | A `cost_of_goods_sold`, `operating_expense`, or `other_expense` account |
+
+An asset account with no sub-type yet takes the sub-type `fixed_asset` when you save a class with it, if it has `balance` tracking and an investing [cash flow category](/api-reference/chart-of-accounts#cash-flow-categories). Any other account that doesn't fit its role returns `400` with `FIXED_ASSET_CLASS_LEDGER_ACCOUNT_INELIGIBLE`.
+
+Once a class has an asset, its useful life and its accounts can't change: create another class instead. Its name can always change. While a class names an account, the account's type and sub-type are pinned, and changing them returns `409` with `LEDGER_ACCOUNT_FACT_PINNED_ERROR`.
+
+### The Fixed Asset Class object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | UUID | Class id |
+| `entityId` | UUID | The Entity |
+| `name` | string | Class name, such as `Equipos computacionales` |
+| `usefulLifeMonths` | integer | Useful life in months, from 1 to 1200 |
+| `assetLedgerAccountId` | UUID | The asset account |
+| `accumulatedDepreciationLedgerAccountId` | UUID | The accumulated depreciation account |
+| `depreciationExpenseLedgerAccountId` | UUID | The depreciation expense account |
+| `assetLedgerAccount` | object | `{ id, code, name }` |
+| `accumulatedDepreciationLedgerAccount` | object | `{ id, code, name }` |
+| `depreciationExpenseLedgerAccount` | object | `{ id, code, name }` |
+| `createdAt` | ISO datetime | Creation time |
+| `updatedAt` | ISO datetime | Last update time |
+
+### GET /api/entities/:entityId/fixed-asset-classes
+
+List every class of the Entity, sorted by name. The list comes whole, not in pages.
+
+- **Path param:** `entityId` (UUID)
+- **Success response:** an array of [Fixed Asset Class objects](#the-fixed-asset-class-object)
+- **Status:** 200
+
+### POST /api/entities/:entityId/fixed-asset-classes
+
+Create a class.
+
+- **Path param:** `entityId` (UUID)
+- **Body:** unknown fields are refused
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | UUID | Yes | Client-supplied idempotency id. A retry with the same id returns `409` with `FIXED_ASSET_CLASS_ALREADY_EXISTS` |
+| `name` | string | Yes | Class name, unique in the Entity. Trimmed, and it can't be blank |
+| `usefulLifeMonths` | integer | Yes | From 1 to 1200 |
+| `assetLedgerAccountId` | UUID | Yes | The asset account |
+| `accumulatedDepreciationLedgerAccountId` | UUID | Yes | The accumulated depreciation account |
+| `depreciationExpenseLedgerAccountId` | UUID | Yes | The depreciation expense account |
+
+- **Success response:** the [Fixed Asset Class object](#the-fixed-asset-class-object)
+- **Status:** 201
+
+### PATCH /api/entities/:entityId/fixed-asset-classes/:fixedAssetClassId
+
+Change a class. Send at least one of the create fields other than `id`. Unknown fields are refused. A class with assets takes only a new `name`. Any other change returns `409` with `FIXED_ASSET_CLASS_POLICY_LOCKED`.
+
+- **Path params:** `entityId` (UUID), `fixedAssetClassId` (UUID)
+- **Success response:** the [Fixed Asset Class object](#the-fixed-asset-class-object)
+- **Status:** 200
+
+### DELETE /api/entities/:entityId/fixed-asset-classes/:fixedAssetClassId
+
+Delete a class that no asset uses. A class with assets returns `409` with `FIXED_ASSET_CLASS_IN_USE`. The app has no delete action for a class.
+
+- **Path params:** `entityId` (UUID), `fixedAssetClassId` (UUID)
+- **Success response:** the deleted [Fixed Asset Class object](#the-fixed-asset-class-object)
+- **Status:** 200
+
+## Domain error codes
+
+Each error body carries `code` and `params`, as the [error envelope](/api-reference/overview#errors) describes.
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `FIXED_ASSET_NOT_FOUND` | 404 | The Entity has no Fixed Asset with that id. `params: { fixedAssetId }` |
+| `FIXED_ASSET_CANDIDATE_NOT_FOUND` | 404 | The line isn't to configure. `params: { acquisitionLedgerEntryLineId }` |
+| `FIXED_ASSET_ACQUISITION_LINE_NOT_FOUND` | 404 | The Entity has no Ledger Entry Line with that id. `params: { acquisitionLedgerEntryLineId }` |
+| `FIXED_ASSET_CLASS_NOT_FOUND` | 404 | The Entity has no class with that id. `params: { fixedAssetClassId }` |
+| `FIXED_ASSET_ACQUISITION_ENTRY_NOT_ACTIVE` | 400 | The line's Ledger Entry isn't active. `params: { acquisitionLedgerEntryLineId, status }` |
+| `FIXED_ASSET_ACQUISITION_ENTRY_NOT_COMMON` | 400 | The line belongs to a [Basis](/api-reference/bases) Entry. `params: { acquisitionLedgerEntryLineId, basisId }` |
+| `FIXED_ASSET_ACQUISITION_LINE_NOT_DEBIT` | 400 | The line is a credit. `params: { acquisitionLedgerEntryLineId }` |
+| `FIXED_ASSET_ACQUISITION_ACCOUNT_NOT_FIXED_ASSET` | 400 | The line's account doesn't have the sub-type `fixed_asset`. `params: { acquisitionLedgerEntryLineId, ledgerAccountId }` |
+| `FIXED_ASSET_CLASS_ACCOUNT_MISMATCH` | 400 | The class's asset account isn't the line's account. `params: { fixedAssetClassId, acquisitionLedgerEntryLineId }` |
+| `FIXED_ASSET_DEPRECIATION_START_DATE_INVALID` | 400 | `depreciationStartDate` is before the acquisition date. `params: { acquisitionDate, depreciationStartDate }` |
+| `FIXED_ASSET_RESIDUAL_VALUE_INVALID` | 400 | `residualValue` isn't less than the cost. `params: { acquisitionCost, residualValue }` |
+| `FIXED_ASSET_OPENING_DEPRECIATION_INVALID` | 400 | The opening values break a rule. `params: { acquisitionCost, residualValue, usefulLifeMonths, openingAccumulatedDepreciation, openingElapsedMonths }` |
+| `FIXED_ASSET_CLASS_ACCOUNTS_MUST_DIFFER` | 400 | The asset and accumulated depreciation accounts are the same. `params: { assetLedgerAccountId, accumulatedDepreciationLedgerAccountId }` |
+| `FIXED_ASSET_CLASS_LEDGER_ACCOUNT_INELIGIBLE` | 400 | An account doesn't fit its role. `params: { ledgerAccountId, role }`, where `role` is `asset`, `accumulated_depreciation`, or `depreciation_expense` |
+| `FIXED_ASSET_ALREADY_EXISTS` | 409 | A Fixed Asset with that `id` exists. `params: { fixedAssetId }` |
+| `FIXED_ASSET_CODE_ALREADY_EXISTS` | 409 | Another asset of the Entity uses that code. `params: { code }` |
+| `FIXED_ASSET_ACQUISITION_LINE_ALREADY_USED` | 409 | Another asset already uses the line. `params: { acquisitionLedgerEntryLineId }` |
+| `FIXED_ASSET_CLASS_ALREADY_EXISTS` | 409 | A class with that `id` exists. `params: { fixedAssetClassId }` |
+| `FIXED_ASSET_CLASS_NAME_ALREADY_EXISTS` | 409 | Another class of the Entity has that name. `params: { name }` |
+| `FIXED_ASSET_CLASS_POLICY_LOCKED` | 409 | The class has assets, so its useful life and accounts can't change. `params: { fixedAssetClassId }` |
+| `FIXED_ASSET_CLASS_IN_USE` | 409 | The class has assets, so it can't be deleted. `params: { fixedAssetClassId }` |
+
+## Status codes
+
+| Status | Meaning |
+| --- | --- |
+| 200 | Success (GET, PATCH, DELETE) |
+| 201 | Created (POST) |
+| 400 | Validation error, such as an unknown field or query param, a bad cursor, a blank name, or a domain rule above |
+| 401 | Unauthenticated |
+| 403 | Your Role doesn't allow this action (`PERMISSION_DENIED_ERROR`). A `viewer` can read Fixed Assets but not write them |
+| 404 | Entity, Fixed Asset, class, or line not found in this Entity |
+| 409 | Domain rule violation |
