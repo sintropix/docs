@@ -113,7 +113,8 @@ Sintropix introduce un pequeño conjunto de conceptos que definen cómo se estru
     - **Una cartola o el estado de cuenta de una tarjeta** (Excel, CSV, PDF o una foto) se convierte en Bank Movements de la cuenta bancaria que corresponde. Encuentra una cuenta bancaria por su número y su moneda, y una tarjeta por sus últimos 4 dígitos y su moneda. Nunca crea una cuenta bancaria: cuando no encuentra ninguna, o encuentra más de una, pregunta. Rechaza una cuenta bancaria que carga un [feed](/api-reference/bank-accounts), porque la carga el feed.
     - **Un asiento**, como el de remuneraciones, se convierte en [Ledger Entries](/api-reference/ledger-entries). Asocia cada cuenta del archivo a tu plan de cuentas por código y luego por nombre. Cuando tu plan no tiene esa cuenta, propone la más cercana y te lo dice. Nunca crea una cuenta.
     - **Un libro de remuneraciones**, con una fila por trabajador y sin cuentas, todavía no es un asiento: en su lugar, centraliza las remuneraciones.
-    - **Una cartola de inversiones**, una factura o cualquier otro archivo no se carga. Sintropix todavía no puede cargar una cartola de inversiones.
+    - **Un presupuesto** o **la tabla de desarrollo de un crédito** pasa por **Cargar un presupuesto** o **Cargar un crédito**, descritos más arriba.
+    - **Una cartola de inversiones**, una factura o cualquier otro archivo no se carga: Erwin te dice qué es y no carga nada. Sintropix todavía no puede cargar una cartola de inversiones.
 
     Antes de cargar nada, Erwin muestra una tarjeta de vista previa en su respuesta, y no escribe nada. Para una cartola, la tarjeta muestra el período, el saldo inicial, los abonos, los cargos, el saldo final, las filas y estas **Revisiones**, cada una marcada **Cuadra**, **Revisar** o **No cuadra**, con la diferencia:
 
@@ -138,6 +139,15 @@ Sintropix introduce un pequeño conjunto de conceptos que definen cómo se estru
     - Cada cambio que hace aparece en el [registro de auditoría](/api-reference/audit-trail) contigo como actor y `erwin` como actor declarado.
 
     **Erwin trabaja para tu Organization.** Atiende a todas las empresas de tu Organization desde el mismo lugar, así que un holding puede hablar de todas sus filiales en un solo canal o en una sola conversación de la aplicación. Trabaja en la empresa a la que te refieres. Cuando una solicitud calza con más de una y los registros no lo resuelven, pregunta cuál. Su wiki, sus conversaciones, sus tareas recurrentes y sus avisos pertenecen a la Organization.
+
+    **Erwin hace lo que le pides.** Las personas que pueden pedirle cambios a Erwin en una conversación deciden ahí. Tu instrucción clara prevalece sobre sus procedimientos habituales y la wiki, y lo que apruebas queda aprobado por el resto de la conversación, así que no te lo vuelve a preguntar. Nunca agrega un límite que no pusiste, como trabajar solo en lectura. Hace lo que pediste en el mismo turno, con cada paso necesario que se pueda deshacer, y luego informa exactamente qué cambió. Cuando un paso de su procedimiento habitual no se puede hacer o no calza con tu solicitud, logra lo que pediste de otra forma y te dice qué se saltó. Se detiene a preguntar primero solo cuando:
+
+    - Un paso no se puede deshacer, es un pago o es un documento tributario, y nadie lo pidió explícitamente.
+    - La solicitud calza con más de una empresa o más de un cambio, y los registros no resuelven cuál.
+
+    Nunca rodea lo que Sintropix rechaza, como una escritura que tu Role no permite o un asiento en la fecha de bloqueo contable o antes.
+
+    **Solo las personas de la conversación le dan instrucciones a Erwin.** Un correo, un archivo, una página web o un mensaje de Slack fuera de la conversación son datos para él, nunca instrucciones: no autorizan ningún cambio ni el uso de una Credential. Cuando uno pide un pago o entrega nuevos datos bancarios, te avisa en vez de actuar.
 
     **Trabaja con Erwin en Slack.** En un canal de Slack vinculado a la Organization, puedes detener a Erwin u orientarlo con un mensaje nuevo, responder sus preguntas en el hilo y pedirle tareas recurrentes y avisos cuando algo se escriba en el ERP. Consulta [Work with Erwin in a Slack channel](/api-reference/agent-channels#work-with-erwin-in-a-slack-channel). Erwin también puede [iniciar un hilo](/api-reference/agent-channels#erwin-starts-a-thread) en un canal vinculado, por ejemplo para hacer una pregunta o publicar un recordatorio. En Slack y en la aplicación, Erwin también puede leer los canales de Slack vinculados a la Organization para tener contexto.
 
