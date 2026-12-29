@@ -46,7 +46,8 @@
                   "api-reference/intercompany-links",
                   "api-reference/allocations",
                   "api-reference/dimensions",
-                  "api-reference/loans"
+                  "api-reference/loans",
+                  "api-reference/fixed-assets"
                 ]
               },
               {
@@ -154,7 +155,8 @@
                   "es/api-reference/intercompany-links",
                   "api-reference/allocations",
                   "api-reference/dimensions",
-                  "api-reference/loans"
+                  "api-reference/loans",
+                  "api-reference/fixed-assets"
                 ]
               },
               {
