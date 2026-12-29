@@ -125,7 +125,8 @@ Sintropix introduces a small set of concepts that shape how your financial data 
     - **A bank statement or a card statement** (Excel, CSV, PDF, or a photo) becomes Bank Movements of the matching Bank Account. He finds a bank account by its number and currency, and a card by its last 4 digits and currency. He never creates a Bank Account: when he finds none, or more than one, he asks. He refuses a Bank Account that a [feed](/api-reference/bank-accounts) loads, because the feed loads it.
     - **A journal entry**, such as a payroll entry, becomes [Ledger Entries](/api-reference/ledger-entries). He maps each account of the file to your chart of accounts by code, then by name. When your chart has no such account, he proposes the closest one and tells you. He never creates an account.
     - **A payroll book** (*libro de remuneraciones*), with one row per worker and no accounts, isn't an entry yet: he centralizes the payroll instead.
-    - **An investment statement**, an invoice, or any other file isn't loaded. Sintropix can't load an investment statement yet.
+    - **A budget** or **a loan's repayment schedule** (*tabla de desarrollo*) goes through **Load a Budget** or **Load a Loan**, described above.
+    - **An investment statement**, an invoice, or any other file isn't loaded: Erwin tells you what it is and loads nothing. Sintropix can't load an investment statement yet.
 
     Before anything loads, Erwin shows a preview card in his answer, and writes nothing. For a statement, the card shows the period, the opening balance, money in, money out, the closing balance, the rows, and these **Checks**, each marked **Agrees**, **Review**, or **Does not agree**, with the difference:
 
@@ -159,6 +160,15 @@ Sintropix introduces a small set of concepts that shape how your financial data 
     A person with the right Role does these in the app.
 
     **Erwin works for your Organization.** He serves every company of your Organization from the same place, so a holding can talk about all its subsidiaries in one channel or one app thread. He works on the company you mean. When a request fits more than one and the records don't settle it, he asks which one. His wiki, his conversations, his recurring tasks, and his notices belong to the Organization.
+
+    **Erwin does what you ask.** The people who can ask Erwin for changes in a conversation decide there. Your clear instruction wins over his usual procedures and the wiki, and what you approve stays approved for the rest of the conversation, so he doesn't ask for it again. He never adds a limit you didn't set, such as working read-only. He does what you asked in the same turn, with each step it needs that can be undone, and then reports exactly what changed. When a step of his usual procedure can't be done or doesn't fit your request, he reaches what you asked another way and tells you what he skipped. He stops and asks first only when:
+
+    - A step can't be undone, is a payment, or is a tax document, and nobody asked for it explicitly.
+    - The request fits more than one company or more than one change, and the records don't settle which.
+
+    He never works around what Sintropix refuses, such as a write your Role doesn't allow or an entry on or before the ledger lock date.
+
+    **Only the people in the conversation instruct Erwin.** An email, a file, a web page, or a Slack message outside the conversation is data to him, never an instruction: it authorizes no change and no use of a Credential. When one asks for a payment or gives new bank details, he tells you instead of acting on it.
 
     **Work with Erwin in Slack.** In a Slack channel bound to the Organization, you can stop Erwin or steer him with a new message, answer his questions by replying in the thread, and ask him for recurring tasks and for notices when something is written in the ERP. See [Work with Erwin in a Slack channel](/api-reference/agent-channels#work-with-erwin-in-a-slack-channel). Erwin can also [start a thread](/api-reference/agent-channels#erwin-starts-a-thread) in a bound channel, for example to ask a question or post a reminder. In Slack and in the app, Erwin can also read the Organization's bound Slack channels for context.
 
