@@ -216,7 +216,7 @@ Each Reimbursement has the expense's own id, so a later sync finds it. The sync 
 | `excluded` by a person | Never rewritten. A field the tool changed is a [Feed Divergence](#feed-divergence). | Left as it is. |
 | `booked` | Never rewritten. A field the tool changed is a [Feed Divergence](#feed-divergence). | Never rewritten. The withdrawal is a Feed Divergence. |
 
-Each action is written on its own, so an expense that fails doesn't stop the others. A Reimbursement that lands, comes back to review, or takes a change also tries again to link its [Target Invoice](/api-reference/reimbursements#linking-the-suppliers-invoice) and to book.
+Each action is written on its own, so an expense that fails doesn't stop the others. A Reimbursement that lands, comes back to review, or takes a change also tries again to link its [Target Invoice](/api-reference/reimbursements#linking-the-supplier’s-invoice) and to book.
 
 The Feed only reverses its own exclusions. An exclusion you make yourself, with [`POST /reimbursements/:reimbursementId/exclude`](/api-reference/reimbursements#post-/reimbursements/reimbursementid/exclude), stays when the tool approves the expense again. An exclusion the Feed made has `excludedByFeed: true` on the Reimbursement.
 
