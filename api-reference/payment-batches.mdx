@@ -418,16 +418,18 @@ Pay the orders a file leaves out through another channel, such as your bank's po
 
 ### One transfer per account
 
-Every bank file pays each payee's account once, for the sum of its orders. The orders that share a currency, a payee RUT, a bank code, and an account number become one transfer. The transfers keep the batch's order, by each account's first order. For example, three invoices to one supplier for CLP 102.447, 190.692, and 112.589 become one transfer of CLP 405.728.
+The Global66, Banco Estado, and Banco de Chile files pay each payee's account once, for the sum of its orders. The orders that share a currency, a payee RUT, a bank code, and an account number become one transfer. The transfers keep the batch's order, by each account's first order. For example, three invoices to one supplier for CLP 102.447, 190.692, and 112.589 become one transfer of CLP 405.728.
 
 - A payee with two accounts gets one transfer to each.
 - Orders in different currencies are never added together. The bank files carry only `CLP` anyway.
 - The batch itself doesn't change: it keeps one Payment Order per document, and each document is paid by its own order.
 - The movements spreadsheet still lists one row per order.
 
+The BCI file is the exception: it has one row per order. To send a large payment as several transfers, split it into several manual orders to the same account. For example, a payment of CLP 11.786.419 split into orders of CLP 6.018.004 and 5.768.415 fills two rows of the BCI file. The other bank files still pay that account once, for CLP 11.786.419.
+
 ### BCI file
 
-Each account the file pays fills one row of the BCI file, for the sum of its orders in `CLP` (see [One transfer per account](#one-transfer-per-account)):
+Each order in `CLP` fills one row of the BCI file, so a payee with several orders gets several transfers, even to the same account:
 
 | BCI column | Value |
 | --- | --- |
@@ -435,11 +437,11 @@ Each account the file pays fills one row of the BCI file, for the sum of its ord
 | Nº Cuenta de Destino, Banco Destino | The payee's Bank Details: account number and three-digit CMF bank code. For a transfer order, the destination account's `accountNumber` and `bankCode`. |
 | Rut Beneficiario, Dig. Verif. | The payee's RUT, split into body and check digit. For a transfer order, the Entity's RUT. |
 | Nombre Beneficiario | The payee's name, cut to 30 characters: the Partner's, or the Entity's for a transfer order. |
-| Monto Transferencia | The sum of the row's orders, in whole pesos. |
-| Nro.Factura Boleta | For a row of one order, the SII folio of the DTE behind the Invoice, as a number. Empty on a row of several orders, because the column holds one folio: the documents are named in **Mensaje Destinatario** instead. Empty when no DTE backs the Invoice, even when it has a document number such as `INV-2041`, because BCI reads this column as an SII folio. Empty for a Reimbursement's order and a manual order. |
+| Monto Transferencia | The order's amount, in whole pesos. |
+| Nro.Factura Boleta | The SII folio of the DTE behind the Invoice, as a number. Empty when no DTE backs the Invoice, even when it has a document number such as `INV-2041`, because BCI reads this column as an SII folio. Empty for a Reimbursement's order and a manual order. |
 | Nº Orden de Compra | Empty. |
-| Tipo de Pago | `PRV` when every order on the row pays a boleta de honorarios (BHE or BTE), `OTR` otherwise. |
-| Mensaje Destinatario | Each order's message, once, separated by commas. An order's message is its memo. Without one, the SII type and number of the document, for example `Factura Electrónica 10819`, or `Factura` and the number when no DTE backs the Invoice. A Reimbursement's order reads `Rendición` and its number, for example `Rendición 42`. Empty when no order on the row has a message. |
+| Tipo de Pago | `PRV` for a boleta de honorarios (BHE or BTE), `OTR` otherwise. |
+| Mensaje Destinatario | The order's memo. Without one, the SII type and number of the document, for example `Factura Electrónica 10819`, or `Factura` and the number when no DTE backs the Invoice. A Reimbursement's order reads `Rendición` and its number, for example `Rendición 42`. Empty for a manual order with no memo. |
 | Email Destinatario | The notification email of the payee's Bank Details. |
 | Cuenta Destino inscrita como | `Cuenta` followed by the payee's name, cut to 25 characters. |
 
