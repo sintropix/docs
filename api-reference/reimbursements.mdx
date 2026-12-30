@@ -35,7 +35,7 @@ In **Rendiciones**, the toolbar works as in **Compras** and **Ventas**. **Buscar
   - `receipt`: a receipt with no tax effect for the Entity, such as a boleta, or no document at all.
   - `invoice`: the supplier's tax document issued to the Entity, such as a factura electrónica issued to the Entity's RUT. The supplier's own payable Invoice reaches the books from the tax authority, and the Reimbursement settles it.
 - **Merchant.** `merchantName`, `merchantTaxId`, and `documentNumber` describe where the person spent the money. For an `invoice`, the merchant's tax ID and the document number are how Sintropix finds the supplier's Invoice. A `merchantTaxId` that reads as a Chilean RUT is stored in canonical form, such as `76086428-5`, so it matches the Partner's.
-- **Target Invoice.** The supplier's payable Invoice that an `invoice` Reimbursement settles. See [Linking the supplier's Invoice](#linking-the-suppliers-invoice).
+- **Target Invoice.** The supplier's payable Invoice that an `invoice` Reimbursement settles. See [Linking the supplier's Invoice](#linking-the-supplier’s-invoice).
 - **Reimbursement Category.** What the expense was spent on, such as "Alimentación" or "Movilización". Each Entity names its own categories, and each one can carry an expense account. See [Reimbursement Categories](#reimbursement-categories).
 - **Expense account.** The account a `receipt` debits: the Reimbursement's own `expenseAccountId`, or else its category's account. It must be an account of type `cost_of_goods_sold`, `operating_expense`, or `other_expense`.
 - **Number.** Each Reimbursement takes the next number of its Entity when you create it: 1, 2, 3, and so on. A Reimbursement that a [Reimbursement Feed](/api-reference/reimbursement-feeds#numbers-of-landed-reimbursements) lands takes the tool's own number for the expense instead, such as Xpendit's expense number, and the Entity's numbering never falls below it. Numbers never repeat within an Entity, not even the number of a deleted Reimbursement.
@@ -75,7 +75,7 @@ While a Reimbursement is `needs_review`, `reviewFlags` lists every reason it can
 | --- | --- | --- | --- |
 | `missing_account` | Both | Neither the Reimbursement nor its category has an expense account. On an `invoice`, it appears beside `invoice_unbooked`. | Set `expenseAccountId`, or a `categoryId` whose category has an account. |
 | `waiting_for_invoice` | `invoice` | No Target Invoice is linked. | Wait: it links itself when the supplier's Invoice lands. Or set `targetInvoiceId` yourself. |
-| `invoice_unbooked` | `invoice` | The Target Invoice isn't booked yet. Other flags beside it say [why Sintropix can't book the Invoice for you](#booking-the-suppliers-invoice-for-you). | Fix what those flags name, or book the supplier's Invoice yourself. The Reimbursement then books itself. In the app, click **Contabilizar factura** in the side panel: the booking form opens with the account the Reimbursement books to. |
+| `invoice_unbooked` | `invoice` | The Target Invoice isn't booked yet. Other flags beside it say [why Sintropix can't book the Invoice for you](#booking-the-supplier’s-invoice-for-you). | When no other flag stands, [book](#post-/reimbursements/reimbursementid/book) the Reimbursement: it books its Target Invoice first, then itself. Otherwise fix what those flags name, or book the supplier's Invoice yourself, and the Reimbursement then books itself. In the app, when other flags stand, click **Contabilizar factura** in the side panel: the booking form opens with the account the Reimbursement books to. |
 | `invoice_excluded` | `invoice` | The Target Invoice is excluded from the books. | Include it again, or set another `targetInvoiceId`. |
 | `invoice_amount_unavailable` | `invoice` | The Target Invoice owes less than the Reimbursement's `amount`, because something already settled all or part of it. | Set the right Target Invoice, or exclude a duplicate Reimbursement. |
 | `category_mismatch` | `invoice` | The Target Invoice is booked to accounts other than the Reimbursement's expense account. | Fix the category or account, or [book](#post-/reimbursements/reimbursementid/book) with `acceptsInvoiceCategory: true` to accept the Invoice's own booking. `targetInvoice.bookedAccounts` lists the accounts the Invoice is booked to. |
@@ -90,9 +90,9 @@ While a Reimbursement is `needs_review`, `reviewFlags` lists every reason it can
 | `supplier_payable_account_missing` | `invoice` | The [setting](#before-you-create-reimbursements) names no **Proveedores por pagar** account. Appears beside `invoice_unbooked`. | Set `supplierPayableAccountId` in the setting, or book the Invoice yourself. |
 | `vat_credit_account_missing` | `invoice` | The DTE has IVA and the [setting](#before-you-create-reimbursements) names no **IVA crédito fiscal** account. Appears beside `invoice_unbooked`. | Set `vatCreditAccountId` in the setting, or book the Invoice yourself. |
 | `period_locked` | Both | The `expenseDate`, which the booking is dated on, is on or before the Entity's [ledger lock date](/api-reference/entities#patch-/api/entities/entityid/ledger-lock-date). | Move the lock date, or exclude the Reimbursement. |
-| `dimension_required` | Both | An account the booking posts to, the expense or control account or the **Rendición por pagar** account, [requires a Dimension](/api-reference/dimensions#required-dimensions). A Reimbursement's entry carries no Dimension Value. | Book to an account that requires no Dimension, or exclude the Reimbursement and post the entry by hand. |
+| `dimension_required` | Both | The expense account it books to [requires a Dimension](/api-reference/dimensions#required-dimensions), and `dimensionValueIds` holds no active value of it. `missingDimensions` names each one. An `invoice` whose Target Invoice is already booked never gets it. | Set `dimensionValueIds` with a value of each Dimension in `missingDimensions`. See [Dimension Values](#dimension-values). |
 
-`category_mismatch` is the only flag you can book over. An `invoice` with no expense account, of its own or from its category, never gets `category_mismatch`. In the app, the side panel lists the flags under **Por qué espera**, each with a hint. On `invoice_total_mismatch`, the hint shows the Reimbursement's amount and the Invoice's total. On `supplier_payable_account_missing` and `vat_credit_account_missing`, **Abrir configuración de Rendiciones** opens the setting. On `category_mismatch`, it shows the **Cuenta de la factura** beside the **Cuenta de la rendición**, with **Contabilizar con la cuenta de la factura** and **Abrir factura**.
+`category_mismatch` is the only flag you can book over. An `invoice` with no expense account, of its own or from its category, never gets `category_mismatch`. In the app, the side panel lists the flags under **Por qué espera**, each with a hint. On `invoice_total_mismatch`, the hint shows the Reimbursement's amount and the Invoice's total. On `supplier_payable_account_missing` and `vat_credit_account_missing`, **Abrir configuración de Rendiciones** opens the setting. On `category_mismatch`, it shows the **Cuenta de la factura** beside the **Cuenta de la rendición**, with **Contabilizar con la cuenta de la factura** and **Abrir factura**. On `dimension_required`, the hint names each missing Dimension. When `invoice_unbooked` is the only flag, the hint says that booking the Reimbursement books its Invoice too.
 
 ## What booking posts
 
@@ -100,12 +100,26 @@ Booking posts one Ledger Entry, dated on the `expenseDate`, with the Reimburseme
 
 | Receipt Kind | Debit | Why |
 | --- | --- | --- |
-| `receipt` | The expense account: the Reimbursement's own, or its category's. | The expense exists only in the Reimbursement. |
+| `receipt` | The expense account: the Reimbursement's own, or its category's. The line carries the Reimbursement's [Dimension Values](#dimension-values). | The expense exists only in the Reimbursement. |
 | `invoice` | The control account of the Target Invoice, with the supplier as Partner. The line settles the Target Invoice's Control Line. | The supplier's Invoice already books the expense and its tax. Debiting an expense account would book it twice. |
 
 So an `invoice` Reimbursement moves the debt from the supplier to the person in one step: the supplier's Invoice reads as paid, and the Entity owes the person instead. You don't match anything by hand.
 
-When `currency` isn't the Entity's functional currency, both lines are in `currency` and Sintropix values them. When settling the supplier's Invoice needs an exchange difference, the entry gets an Exchange Difference Line. The lines carry no Dimension Value.
+When `currency` isn't the Entity's functional currency, both lines are in `currency` and Sintropix values them. When settling the supplier's Invoice needs an exchange difference, the entry gets an Exchange Difference Line. Only the expense line of a `receipt` carries Dimension Values.
+
+### Dimension Values
+
+When the expense account requires a [Dimension](/api-reference/dimensions), such as a cost center, the booking needs a value of it on the expense line. A Reimbursement holds these values in `dimensionValueIds`, at most one per Dimension. You can also set a value of a Dimension the account doesn't require. It goes on the line too, and never blocks the booking.
+
+The values go on the expense line of whichever booking posts the expense:
+
+- **`receipt`:** the Reimbursement's own entry.
+- **`invoice` with an unbooked Target Invoice:** the Invoice's booking, when the Reimbursement [books it for you](#booking-the-supplier’s-invoice-for-you).
+- **`invoice` with a booked Target Invoice:** none. The Invoice's booking already carries its own values, so the Reimbursement asks for nothing.
+
+Set them with `dimensionValueIds` on [create](#post-/reimbursements) or [edit](#patch-/reimbursements/reimbursementid), whatever the Reimbursement's origin, while it's `needs_review`. Send the whole set: it replaces the values the Reimbursement holds, and `[]` clears them. A [Reimbursement Feed](/api-reference/reimbursement-feeds) sync never writes or erases them. If a value is deleted from its Dimension, the Reimbursement drops it, and a required Dimension raises `dimension_required` again.
+
+While a required value is missing, the Reimbursement waits with `dimension_required`, and `missingDimensions` names each Dimension. In the app, pick the values under **Dimensiones** in the side panel, or in **Nueva rendición**. A required Dimension is marked with a red asterisk.
 
 Recording a Reimbursement tries to book it right away. So does linking or booking the Target Invoice of a waiting `invoice` Reimbursement. If anything refuses the booking, including a refusal from the ledger, the Reimbursement stays `needs_review`. When you book it yourself with [`POST /reimbursements/:reimbursementId/book`](#post-/reimbursements/reimbursementid/book), that refusal is returned to you.
 
@@ -134,6 +148,8 @@ When `invoice_unbooked` is the only flag that holds an `invoice` Reimbursement, 
 
 Lines with no amount are left out. So a factura exenta (34) books the exempt amount and the total, and a factura (33) books the net amount, the IVA, and the total. The Reimbursement then books as [What booking posts](#what-booking-posts) describes, on its `expenseDate`, and settles the Invoice.
 
+The expense lines carry the Reimbursement's [Dimension Values](#dimension-values).
+
 Sintropix books the Invoice only when all of these hold. Each condition that fails adds its [review flag](#review-flags) beside `invoice_unbooked`, so you see why the Invoice waits:
 
 - The setting names a `supplierPayableAccountId` (`supplier_payable_account_missing`). To book an Invoice with IVA, it also needs a `vatCreditAccountId` (`vat_credit_account_missing`). Without it, only Invoices with no IVA book.
@@ -145,7 +161,9 @@ Sintropix books the Invoice only when all of these hold. Each condition that fai
 
 Sintropix tries when the Reimbursement is recorded, when a [Reimbursement Feed](/api-reference/reimbursement-feeds) lands or updates it, when its Target Invoice lands, and when you save the setting with [`PUT /reimbursement-setting`](#put-/reimbursement-setting). A save retries every Reimbursement of the Entity that waits on an unbooked Target Invoice.
 
-If the ledger refuses the booking, for example because an account [requires a Dimension](/api-reference/dimensions#required-dimensions), nothing is booked. The Invoice stays unbooked and the Reimbursement keeps `invoice_unbooked` with no other flag beside it. Book the Invoice yourself.
+If the ledger refuses one of these automatic bookings, nothing is booked. The Invoice stays unbooked and the Reimbursement keeps `invoice_unbooked` with no other flag beside it. [Book the Reimbursement](#post-/reimbursements/reimbursementid/book) yourself to see the refusal, or book the Invoice yourself.
+
+When you book a Reimbursement that only `invoice_unbooked` holds, Sintropix books the Invoice the same way, then the Reimbursement, in one request. If the ledger refuses, nothing is booked and the refusal is returned to you.
 
 In the Invoice's **Actividad**, this booking shows **Rendiciones** as its author. In the [audit trail](/api-reference/audit-trail), its `declaredActor` is `reimbursement`.
 
@@ -157,7 +175,7 @@ Rendiciones needs one setting per Entity. Set it in **Configuración → Rendici
 
 You can create Reimbursements before you set it. Without the account, Reimbursements wait in review, and booking one by hand is refused with `409` and `REIMBURSEMENT_SETTING_NOT_SET_ERROR`.
 
-Two more accounts of the setting are optional. With them, Sintropix [books the supplier's Invoice for you](#booking-the-suppliers-invoice-for-you) when nobody has:
+Two more accounts of the setting are optional. With them, Sintropix [books the supplier's Invoice for you](#booking-the-supplier’s-invoice-for-you) when nobody has:
 
 - **Proveedores por pagar**: a `liability` account with the sub-type `payable`, which the Invoice's total credits.
 - **IVA crédito fiscal**: an `asset` account, which the Invoice's IVA debits.
@@ -207,11 +225,12 @@ A person can also report an expense to Erwin, for example in a Slack channel bou
 3. **He picks the Receipt Kind.** It's `invoice` when the proof is the supplier's tax document issued to the Entity, such as a factura electrónica to its RUT, and `receipt` otherwise, including when there's no document. For an `invoice`, he records the supplier's tax ID and the document number, so the supplier's Invoice links itself.
 4. **He creates the Reimbursement.** The person who paid is its Partner, never the merchant. Erwin creates the Partner when there's none. The `memo` holds what the expense was and the other facts the accountant needs, such as the payment method.
 5. **He proposes what it was spent on.** Erwin names a [Reimbursement Category](#reimbursement-categories) when one clearly fits and has an expense account. Otherwise he proposes an expense account, following your Organization's practices in his wiki. He never creates a category.
-6. **He attaches the proof** to the Reimbursement.
+6. **He sets the Dimension Values**, such as a cost center, when you or your Organization's practices give them. He never guesses one.
+7. **He attaches the proof** to the Reimbursement.
 
-Erwin answers with the Reimbursement's number, amount, memo, and link, and says whether it booked or what it waits for in **Por revisar**. He doesn't say which account he proposed: that's for the accountant.
+Erwin answers with the Reimbursement's number, amount, memo, and link, and says whether it booked or what it waits for in **Por revisar**. When it waits on `dimension_required`, he asks you for a value of each missing Dimension. He doesn't say which account he proposed: that's for the accountant.
 
-You can also ask Erwin to review the Reimbursements in **Por revisar**: *"contabiliza las rendiciones"*. For each one, he reads its receipt and its review flags, fixes what he can, such as a missing expense account or a Target Invoice he can find, and books it. He never moves the lock date, and he reports what a person must decide.
+You can also ask Erwin to review the Reimbursements in **Por revisar**: *"contabiliza las rendiciones"*. For each one, he reads its receipt and its review flags, fixes what he can, such as a missing expense account or a Target Invoice he can find, and books it. He sets the Dimension Values that `dimension_required` asks for when the receipt or your Organization's practices name them. Otherwise he asks which value to use. He never moves the lock date, and he reports what a person must decide.
 
 ## Access
 
@@ -231,6 +250,7 @@ A `viewer` who writes receives `403` with `PERMISSION_DENIED_ERROR`. See [Access
 | `number` | integer | The Reimbursement's number in its Entity, from 1. On a Reimbursement a Feed landed, the tool's number for the expense. |
 | `status` | enum | `needs_review`, `booked`, or `excluded`. See [Statuses](#statuses). |
 | `reviewFlags` | array of enum | Why a `needs_review` Reimbursement can't book yet. Empty in every other status. See [Review flags](#review-flags). |
+| `missingDimensions` | array | The Dimensions that `dimension_required` waits for, each `{ dimensionId, name }`. Empty without that flag. |
 | `partnerId` | uuid | The person who paid the expense. |
 | `partnerName`, `partnerWebsite` | string, string or null | The person's name and website. |
 | `expenseDate` | date (`YYYY-MM-DD`) | When the expense was paid. The booking is dated on it. |
@@ -247,7 +267,8 @@ A `viewer` who writes receives `403` with `PERMISSION_DENIED_ERROR`. See [Access
 | `expenseAccountId` | uuid or null | The Reimbursement's own expense account. `null` when it uses its category's account, or has none. |
 | `expenseAccountCode`, `expenseAccountName` | string or null | The code and name of the expense account it books to: its own, or else its category's. |
 | `categoryExpenseAccountId` | uuid or null | The expense account of its category. `null` when it has no category, or its category has no account. |
-| `targetInvoiceId` | uuid or null | The [Target Invoice](#linking-the-suppliers-invoice). |
+| `dimensionValueIds` | array of uuid | The [Dimension Values](#dimension-values) its booking puts on the expense line. Empty array when none. |
+| `targetInvoiceId` | uuid or null | The [Target Invoice](#linking-the-supplier’s-invoice). |
 | `targetInvoice` | object or null | `{ id, documentName, issueDate, currency, total, partnerName, bookedAccounts }` of the Target Invoice. `documentName` is its [document name](/api-reference/invoices#document-names). `bookedAccounts` lists `{ id, code, name }` of each account the Invoice's booking debits besides its Control Line, and is empty while the Invoice is unbooked. It's what `category_mismatch` compares with the Reimbursement's expense account. |
 | `expenseId` | uuid or null | The [Expense](/api-reference/expenses#expenses) this Reimbursement records, when an approved Expense Report recorded it. Each Expense has at most one Reimbursement. `null` for every other Reimbursement. Read-only. |
 | `excludedAt`, `exclusionReason` | ISO datetime or null, string or null | When and why it was excluded. |
@@ -266,7 +287,7 @@ A `viewer` who writes receives `403` with `PERMISSION_DENIED_ERROR`. See [Access
 
 `POST /api/entities/:entityId/reimbursements`
 
-Record a Reimbursement of an expense that is already approved. It starts as `needs_review`, with the next `number` of its Entity, links its [Target Invoice](#linking-the-suppliers-invoice) when it's an `invoice`, and books itself in the same request when no flag stands. An Entity with a Reimbursement Feed answers `409` with `REIMBURSEMENT_ENTITY_FED_ERROR`. See [Entities with a Reimbursement Feed](#entities-with-a-reimbursement-feed).
+Record a Reimbursement of an expense that is already approved. It starts as `needs_review`, with the next `number` of its Entity, links its [Target Invoice](#linking-the-supplier’s-invoice) when it's an `invoice`, and books itself in the same request when no flag stands. An Entity with a Reimbursement Feed answers `409` with `REIMBURSEMENT_ENTITY_FED_ERROR`. See [Entities with a Reimbursement Feed](#entities-with-a-reimbursement-feed).
 
 **Body**
 
@@ -283,15 +304,16 @@ Record a Reimbursement of an expense that is already approved. It starts as `nee
 | `metadata` | array | No | Additional Information lines, `{ "label": string, "value": string }`. Up to 50 lines. |
 | `categoryId` | uuid or null | No | A [Reimbursement Category](#reimbursement-categories) of the Entity. An unknown one receives `404` with `REIMBURSEMENT_CATEGORY_NOT_FOUND_ERROR`. |
 | `expenseAccountId` | uuid or null | No | The expense account: an account of the Entity of type `cost_of_goods_sold`, `operating_expense`, or `other_expense`. It overrides the category's account. Another type receives `400` with `REIMBURSEMENT_EXPENSE_ACCOUNT_INELIGIBLE_ERROR`. |
+| `dimensionValueIds` | array of uuid | No | The [Dimension Values](#dimension-values) of the expense, at most one per Dimension. Default `[]`. An id that isn't a value of the Organization receives `404` with `DIMENSION_VALUE_SET_VALUES_NOT_FOUND_ERROR`. Two values of one Dimension receive `400` with `DIMENSION_VALUE_SET_DUPLICATE_DIMENSION_ERROR`. An [inactive value](/api-reference/dimensions#active-and-inactive-values) the Reimbursement didn't already hold receives `409` with `DIMENSION_VALUE_INACTIVE_ERROR`. |
 | `merchantName` | string or null | No | Where the money was spent. |
 | `merchantTaxId` | string or null | No | The merchant's tax ID, such as `76086428-5`. |
 | `documentNumber` | string or null | No | The receipt's document number. |
 
 `memo`, `merchantName`, `merchantTaxId`, and `documentNumber` are trimmed, and must be 1 to 500 characters when you send them.
 
-For an `invoice`, send `merchantTaxId` and `documentNumber`, so the supplier's Invoice [links itself](#linking-the-suppliers-invoice). You can't set `targetInvoiceId` on create.
+For an `invoice`, send `merchantTaxId` and `documentNumber`, so the supplier's Invoice [links itself](#linking-the-supplier’s-invoice). You can't set `targetInvoiceId` on create.
 
-In the app, **Nueva rendición** asks for the person, the date, the amount and currency, the proof, the merchant, and a category or an expense account. Attach the receipt from the side panel once it's created.
+In the app, **Nueva rendición** asks for the person, the date, the amount and currency, the proof, the merchant, and a category or an expense account. When the Organization has Dimensions, it also offers their values, and marks those the category's expense account requires. Attach the receipt from the side panel once it's created.
 
 **Response** (`201`): the Reimbursement object, `booked` or `needs_review`.
 
@@ -376,7 +398,7 @@ Read one Reimbursement.
 Edit a `needs_review` Reimbursement. Send at least one field. A field you omit keeps its value, and `null` clears a nullable one. What you can change depends on where it came from:
 
 - **[Stated by hand](#concepts):** every field of [create](#post-/reimbursements) except `id`, plus `targetInvoiceId`.
-- **Recorded by an Expense Report or a Reimbursement Feed:** only what decides the booking: `receiptKind`, `categoryId`, `expenseAccountId`, and `targetInvoiceId`. Its other facts are the approved expense's. Any other field is refused with `409` and `REIMBURSEMENT_NOT_STATED_BY_HAND_ERROR`.
+- **Recorded by an Expense Report or a Reimbursement Feed:** only what decides the booking: `receiptKind`, `categoryId`, `expenseAccountId`, `dimensionValueIds`, and `targetInvoiceId`. Its other facts are the approved expense's. Any other field is refused with `409` and `REIMBURSEMENT_NOT_STATED_BY_HAND_ERROR`.
 - **`booked` or `excluded`:** nothing. The edit is refused with `409` and `REIMBURSEMENT_STATUS_INELIGIBLE_ERROR`.
 
 A change of the person or the currency of a Reimbursement that a [Payment Order](/api-reference/payment-batches) already holds is refused with `409` and `REIMBURSEMENT_PAYMENT_ORDERS_PIN_ERROR`. Remove it from the Payment Batch first.
@@ -391,7 +413,7 @@ A change of the person or the currency of a Reimbursement that a [Payment Order]
 
 On a Reimbursement in `needs_review` that a Feed landed, your edit of `categoryId` or `receiptKind` stands on later syncs until the tool changes that field. See [Changes to a Reimbursement in review](/api-reference/reimbursement-feeds#changes-to-a-reimbursement-in-review).
 
-An edit that leaves an `invoice` with no Target Invoice tries to [link one](#linking-the-suppliers-invoice). An edit never books: book with [`POST /reimbursements/:reimbursementId/book`](#post-/reimbursements/reimbursementid/book).
+An edit that leaves an `invoice` with no Target Invoice tries to [link one](#linking-the-supplier’s-invoice). An edit never books: book with [`POST /reimbursements/:reimbursementId/book`](#post-/reimbursements/reimbursementid/book).
 
 In the app, edit each field inline in the side panel. A banner says what the status lets you change.
 
@@ -431,7 +453,7 @@ curl -X DELETE "https://api.sintropix.com/api/entities/$ENTITY_ID/reimbursements
 
 `POST /api/entities/:entityId/reimbursements/:reimbursementId/book`
 
-Book a `needs_review` Reimbursement, as [What booking posts](#what-booking-posts) describes. Fix what its flags name first.
+Book a `needs_review` Reimbursement, as [What booking posts](#what-booking-posts) describes. Fix what its flags name first. When `invoice_unbooked` is the only flag, the call [books the Target Invoice](#booking-the-supplier’s-invoice-for-you) first, then the Reimbursement.
 
 **Body**
 
@@ -439,11 +461,11 @@ Book a `needs_review` Reimbursement, as [What booking posts](#what-booking-posts
 | --- | --- | --- | --- |
 | `acceptsInvoiceCategory` | boolean | No | Default `false`. Send `true` to book an `invoice` over `category_mismatch`: you accept the accounts the Target Invoice is booked to. It lifts no other flag. |
 
-- While a flag stands, the call is refused with `409` and `REIMBURSEMENT_NOT_READY_ERROR`. `params.reviewFlags` lists the flags. Nothing is written.
+- While a flag stands, other than `invoice_unbooked` alone, the call is refused with `409` and `REIMBURSEMENT_NOT_READY_ERROR`. `params.reviewFlags` lists the flags. Nothing is written.
 - With no [Rendición por pagar account](#before-you-create-reimbursements), it's refused with `409` and `REIMBURSEMENT_SETTING_NOT_SET_ERROR`.
-- A refusal from the ledger, such as `DIMENSION_VALUE_REQUIRED_ERROR`, is returned as the ledger answers it.
+- A refusal from the ledger, while booking the Reimbursement or its Target Invoice, is returned as the ledger answers it. Nothing is booked.
 
-In the app, click **Contabilizar** in the side panel. When only `category_mismatch` stands, the dialog offers **Contabilizar con la cuenta de la factura**.
+In the app, click **Contabilizar** in the side panel. When only `category_mismatch` stands, the dialog offers **Contabilizar con la cuenta de la factura**. When only `invoice_unbooked` stands, the dialog says it books the supplier's Invoice and settles it.
 
 **Response** (`200`): the Reimbursement object, now `booked`.
 
@@ -612,7 +634,7 @@ Read the Entity's Rendiciones setting.
 | `setting` | object or null | The setting, or `null` when the Entity has none yet. |
 | `setting.entityId` | uuid | The Entity. |
 | `setting.payableAccountId` | uuid | The **Rendición por pagar** account that booking credits. |
-| `setting.supplierPayableAccountId` | uuid or null | The **Proveedores por pagar** account that [booking the supplier's Invoice for you](#booking-the-suppliers-invoice-for-you) credits. `null` when none is set. |
+| `setting.supplierPayableAccountId` | uuid or null | The **Proveedores por pagar** account that [booking the supplier's Invoice for you](#booking-the-supplier’s-invoice-for-you) credits. `null` when none is set. |
 | `setting.vatCreditAccountId` | uuid or null | The **IVA crédito fiscal** account that booking the supplier's Invoice debits with its IVA. `null` when none is set. |
 | `setting.createdAt`, `setting.updatedAt` | ISO datetime | Row timestamps. |
 
@@ -622,7 +644,7 @@ Read the Entity's Rendiciones setting.
 
 Create or replace the Entity's setting. The body replaces the whole setting, so an optional account you leave out is cleared. A change applies to what books after it. Reimbursements already booked keep their booking.
 
-A save also [books the Target Invoice](#booking-the-suppliers-invoice-for-you) of each Reimbursement of the Entity that waits only on it, when it can. The response carries the setting alone, so read the Reimbursements and Invoices again to see what booked.
+A save also [books the Target Invoice](#booking-the-supplier’s-invoice-for-you) of each Reimbursement of the Entity that waits only on it, when it can. The response carries the setting alone, so read the Reimbursements and Invoices again to see what booked.
 
 **Body**
 
