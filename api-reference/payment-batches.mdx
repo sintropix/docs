@@ -241,7 +241,7 @@ Each invoice must be a Payable to Plan of the batch:
 
 Each Reimbursement must be one too:
 
-- Approved, with status `needs_review` or `booked`. One that waits for approval, or that is rejected or excluded, is refused with `PAYMENT_ORDER_REIMBURSEMENTS_NOT_PAYABLE_ERROR`.
+- Not excluded: with status `needs_review` or `booked`. An excluded Reimbursement is refused with `PAYMENT_ORDER_REIMBURSEMENTS_NOT_PAYABLE_ERROR`. In the app, the refusal reads "Solo se pagan rendiciones que no estén excluidas."
 - With an Amount to Plan above zero. Otherwise `PAYMENT_ORDER_REIMBURSEMENTS_NOTHING_TO_PLAN_ERROR`.
 
 Each of these errors answers `409` and lists every offending document, in `params.invoiceIds` or `params.reimbursementIds`, so you can fix them all in one pass. A Reimbursement id the Entity doesn't have answers `404` with `REIMBURSEMENT_NOT_FOUND_ERROR`. Nothing is added when any document is refused.

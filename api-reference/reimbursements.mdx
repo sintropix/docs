@@ -41,7 +41,7 @@ In **Rendiciones**, the toolbar works as in **Compras** and **Ventas**. **Buscar
 - **Number.** Each Reimbursement takes the next number of its Entity when you create it: 1, 2, 3, and so on. A Reimbursement that a [Reimbursement Feed](/api-reference/reimbursement-feeds#numbers-of-landed-reimbursements) lands takes the tool's own number for the expense instead, such as Xpendit's expense number, and the Entity's numbering never falls below it. Numbers never repeat within an Entity, not even the number of a deleted Reimbursement.
 - **Stated by hand.** A Reimbursement that no Expense Report and no Reimbursement Feed recorded: `expenseId` and `reimbursementFeedId` are both `null`. Only these can have their facts edited, or be deleted, while they wait in review. See [`PATCH /reimbursements/:reimbursementId`](#patch-/reimbursements/reimbursementid).
 
-Who booked or excluded a Reimbursement, and when, is in the [Audit Trail](/api-reference/audit-trail) and in the **Actividad** feed of its side panel.
+Who booked or excluded a Reimbursement, and when, is in the [Audit Trail](/api-reference/audit-trail) and in the **Actividad** feed of its side panel. When the request that records a Reimbursement also books it, by hand, through a Reimbursement Feed, or by approving an Expense Report, **Actividad** shows one line for both: **creó y contabilizó la rendición**. A later booking, such as one after you clear a review flag, reads **contabilizó la rendición**.
 
 ## Statuses
 
