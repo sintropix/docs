@@ -51,7 +51,7 @@ Erwin then asks a person to approve the load, with the period, line count, total
 
 ### From unbilled movements
 
-Erwin reads the bank's site, so the Entity needs a login Credential for the bank, such as a [Bank Login](/api-reference/integrations#portal-logins) stored in **Integraciones**. BCI, BICE, Itaú, and Santander are supported. Erwin signs in to BCI, BICE, Itaú, and Santander Personas by himself. For Santander Empresas, a person signs in by hand and Erwin continues in their session. See [Sign in to a bank by hand](/api-reference/agent-channels#sign-in-to-a-bank-by-hand). At Itaú, Erwin reads the card's unbilled purchases in pesos and in dollars. If the login reaches more than one company at Itaú, Erwin picks the company whose RUT is the Entity's `taxId`, and stops if none matches. If Santander can't load a card's movements, Erwin retries up to 3 times. If it still fails, it goes on with the next card or section, keeps what it already read, and reports the one that failed with the site's message. Each run rereads the whole open period, from the day after the last billing date to 2 days before today. It skips today and yesterday, because the bank can still reverse those movements.
+Erwin reads the bank's site, or a file the bank exports (see [Unbilled movements from a file](#unbilled-movements-from-a-file)). To read the site, the Entity needs a login Credential for the bank, such as a [Bank Login](/api-reference/integrations#portal-logins) stored in **Integraciones**. BCI, BICE, Itaú, and Santander are supported. Erwin signs in to BCI, BICE, Itaú, and Santander Personas by himself. For Santander Empresas, a person signs in by hand and Erwin continues in their session. See [Sign in to a bank by hand](/api-reference/agent-channels#sign-in-to-a-bank-by-hand). At Itaú, Erwin reads the card's unbilled purchases in pesos and in dollars. If the login reaches more than one company at Itaú, Erwin picks the company whose RUT is the Entity's `taxId`, and stops if none matches. If Santander can't load a card's movements, Erwin retries up to 3 times. If it still fails, it goes on with the next card or section, keeps what it already read, and reports the one that failed with the site's message. Each run rereads the whole open period, from the day after the last billing date to 2 days before today. It skips today and yesterday, because the bank can still reverse those movements.
 
 The key is `no-facturado:<bank ID>`. When the bank shows no ID, the key is `no-facturado:<date>:<amount in minor units>:<side>:<n>`, where `n` counts the movements with the same date, amount, and side. Erwin pairs each site movement with an existing Movement by key first. If there is no key match, it pairs with the one Movement that has the same amount and side, dated at most 3 days away. Then:
 
@@ -61,6 +61,18 @@ The key is `no-facturado:<bank ID>`. When the bank shows no ID, the key is `no-f
 - A `no-facturado:` Movement the site no longer shows is reported, not deleted. It is often a reversed authorization.
 
 You can run it as often as you like without creating duplicates. There is no balance check. Your team reconciles the unbilled movements against the statement at month-end close.
+
+#### Unbilled movements from a file
+
+You can also send Erwin the unbilled movements as a file the bank exports, such as Banco de Chile's `MovimientosNoFacturados_<titular>_<Nacional|Internacional>_<last 4>.xls`. Send it in a conversation in the app or in Slack and ask Erwin to load it, or use **Import data** (see [Erwin](/core-concepts)). The file takes the place of the bank's site, and the rules above apply, with these differences:
+
+- Each file, or each section of a file, is one `card` Bank Account. Erwin finds it by the card's last 4 digits and the currency, and refuses a Bank Account that a [feed](/api-reference/bank-feeds) loads.
+- The file has no opening or closing balance, and Erwin needs none. He shows no preview and never asks for a balance.
+- Erwin loads every row of the file, including today's and yesterday's, unless you say otherwise. He pairs the rows with the Movements dated from the file's first date to its last.
+- When the bank shows no ID, `n` in the key counts the movements of the file, so it can differ from an earlier load. A key match then holds only when the description matches too. Otherwise Erwin pairs the movement by amount, side, and date. A movement with two candidate Movements is neither created nor changed: Erwin reports it.
+- Asking Erwin to load the file is the approval. He writes everything he can pair with certainty in the same turn and leaves the doubtful rows out. Asking him to review or compare the file writes nothing.
+
+For each Bank Account, Erwin reports the count and total of what he wrote, what he left out and why, the unbilled total the file prints, and the movements of today and yesterday, which the bank can still reverse.
 
 ## Bank account movements
 
