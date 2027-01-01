@@ -1,7 +1,7 @@
 ---
 title: "Sintropix Expenses API: Reimbursers, Email-Code Sign-In, Expenses, and Expense Reports"
 sidebarTitle: "Expenses"
-description: "Who a Reimburser is, how a person who only reports expenses signs in with a code sent by email, how to capture an Expense from a receipt, a PDF, or a message and have Sintropix read it, how to fill what it misses, how to group Expenses into an Expense Report and submit it, and how an Expense Report Admin approves, returns, or rejects it."
+description: "Who a Reimburser is, how a person who only reports expenses signs in with a code sent by email, how to capture an Expense from a receipt, a PDF, or a message and have Sintropix read it, how to fill what it misses, how to send Expenses by WhatsApp, how to group Expenses into an Expense Report and submit it, and how an Expense Report Admin approves, returns, or rejects it."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
@@ -55,6 +55,7 @@ An email-code session has a single factor, so it reaches only these routes:
 - [`GET /api/expenses/me`](#get-/expenses/me)
 - Every route of your own [Expenses](#expenses), under `/api/organizations/:organizationId/expenses`
 - Every route of your own [Expense Reports](#expense-reports), under `/api/organizations/:organizationId/expense-reports`
+- Every route of your own [WhatsApp connection](#send-expenses-by-whatsapp), under `/api/organizations/:organizationId/whatsapp-connection`
 - [`GET /api/currencies`](/api-reference/reference-data#get-/currencies)
 - [`POST /api/feedback`](/api-reference/feedback)
 - Signing out
@@ -135,7 +136,7 @@ In the Expenses app, **Agregar gasto** opens the camera and saves the Expense fr
 | `documentNumber` | string or null | The receipt's document number, such as the factura's folio. |
 | `receiptCurrency` | string or null | ISO currency code the receipt states. |
 | `receiptAmount` | integer or null | The amount the receipt states, in minor units of `receiptCurrency`. Always positive when set. |
-| `capturedVia` | `app` \| `whatsapp` \| `email` | How the Expense was captured. Expenses created through these routes are `app`. |
+| `capturedVia` | `app` \| `whatsapp` \| `email` | How the Expense was captured. Expenses created through these routes are `app`. Expenses you [send by WhatsApp](#send-expenses-by-whatsapp) are `whatsapp`. |
 | `statedFields` | array | The [fields a person stated](#stated-fields), set or cleared. A reading never changes them. Each is one of `expenseDate`, `receiptAmount`, `receiptKind`, `merchantName`, `merchantTaxId`, `documentNumber`, `categoryId`, and `purpose`. |
 | `expenseReportId` | UUID or null | The [Expense Report](#expense-reports) that holds it. `null` while it's loose. |
 | `expenseReportStatus` | string or null | The [status](#statuses) of that report. `null` while it's loose. |
@@ -251,7 +252,7 @@ Sintropix reads every file and message of the Expense, and fills the facts it fi
 **Response** `201`: the Expense as the reading left it. Its `reading` says how it went.
 
 - **It never writes over a person.** A reading fills only the fields outside [`statedFields`](#stated-fields). It never changes a [frozen](#frozen-expenses) Expense: a frozen one returns `409` with `EXPENSE_FROZEN_ERROR`.
-- **One expense, or nothing.** When the files and messages show several expenses, such as an account statement, or none, the reading fills nothing.
+- **One expense, or nothing.** When the files and messages show several expenses, such as an account statement, the reading fills nothing and its `outcome` is `several`. When they show none, it fills nothing and its `outcome` is `empty`.
 - **The purpose comes from your words.** A reading of files alone never fills `purpose`.
 - **The category follows your history.** The category is the one the paying Entity's Reimbursements from that merchant hold most often. For a merchant with no history, it's one of the Entity's [Reimbursement Categories](/api-reference/reimbursements#reimbursement-categories) that fits the expense, or none.
 - **Nothing gets stuck.** A reading that fails, takes too long, or finds nothing still answers `201`, and leaves the Expense as it was, for you to fill by hand.
@@ -262,7 +263,7 @@ The `reading` object:
 | Field | Type | Description |
 | --- | --- | --- |
 | `isDue` | boolean | `true` when the Expense holds a file or message no reading saw yet, isn't frozen, and has a field left to fill. |
-| `outcome` | `read` \| `empty` \| `timed_out` \| `failed` \| null | How the last reading ended: `read` filled or found at least one fact, `empty` found none, `timed_out` took too long, and `failed` couldn't read. `null` before the first reading. |
+| `outcome` | `read` \| `empty` \| `several` \| `timed_out` \| `failed` \| null | How the last reading ended: `read` filled or found at least one fact, `empty` found none, `several` found more than one expense and filled nothing, `timed_out` took too long, and `failed` couldn't read. `null` before the first reading. |
 | `readFields` | array | The fields that hold the value a reading found, and that nobody has stated since. Use it to mark what was filled for you. |
 
 ```bash
@@ -383,6 +384,86 @@ Delete an Expense and its receipt files for good. **Response** `200`: the Expens
 
 You can delete a loose Expense, or one of a `draft` or `changes_requested` report. A [frozen](#frozen-expenses) Expense returns `409` with `EXPENSE_FROZEN_ERROR`. The last Expense of a `changes_requested` report can't be deleted: it returns `409` with `EXPENSE_REPORT_INCOMPLETE_ERROR`, and its Missing Item is `expenses`.
 
+### Send expenses by WhatsApp
+
+You can also send your Expenses to the Sintropix number on WhatsApp: a photo of a receipt, a PDF, or a message in your own words. Each one becomes an Expense, or a file or [message](#expense-messages) of one, exactly as in the app. Sintropix [reads](#read-an-expense) it, answers with what it read, and asks only for what's still missing. You still group Expenses into reports, correct them, and submit them in the app.
+
+First connect your WhatsApp from the app. A WhatsApp sends the Expenses of one User. Sintropix stores no phone number, and keeps what you wrote in a chat message only on the Expense it became.
+
+<Note>
+In the Expenses app, open the account menu and choose **Conectar WhatsApp**. Tap **Abrir WhatsApp**: the Sintropix chat opens with a message already written. Send it as it is. The message works for 10 minutes, and only once. Sintropix answers with the email of the account it connected, so check that it's yours before you send anything. From then on the menu shows **WhatsApp conectado**, which opens **Desconectar**.
+</Note>
+
+#### What you can send
+
+| You send | Sintropix |
+| --- | --- |
+| A photo or a PDF of one expense | Saves it as an Expense, reads it, and answers with the merchant, the amount, the date, and the category it read, such as *Café Central, $15.070, 30 de diciembre, Alimentación*. Then it asks for the next Missing Item it can take by chat, such as *¿De qué fue?* |
+| A message, such as *almuerzo con cliente* | Adds it to the Expense it's about, or starts a new Expense from it, and reads it. An Expense started from words alone asks for the photo or PDF of the receipt. |
+| A photo with several expenses, or with none | Saves nothing, and asks you to send one expense at a time, or the whole receipt in focus. |
+| An audio, a sticker, or a file that isn't a photo or a PDF | Saves nothing, and asks for a photo, a PDF, or text. |
+
+When an Expense has nothing missing, the answer is *Listo, guardado.* with a link to the Expense in the app. When Sintropix can't read a file, it keeps the Expense with its file and sends you a link to complete it in the app.
+
+#### Which Expense a message is about
+
+Sintropix places each message in this order:
+
+1. The Expense of the chat message you replied to.
+2. The only Expense of the last minute that misses what the message brings: a file for an Expense without one, or words for an Expense that still misses a fact you can write.
+3. The only Expense of the last day that misses it.
+4. A new Expense.
+
+When two Expenses fit, Sintropix asks **¿De cuál gasto es?** with a list to pick from, including **Es otro gasto**. It never guesses. A photo and the words you send right after it get one answer.
+
+#### What the chat can change
+
+- **It adds.** A message can bring what an Expense misses: the amount, the date, the merchant, or what it was for. It never changes a fact the Expense already holds.
+- **It discards.** **Descartar** deletes a loose Expense sent by chat. An Expense in a report stays, and you get a link to it in the app.
+- **The app corrects.** To change what an Expense says, or anything about an Expense in a report, open the link in the answer.
+
+What a chat message writes in an Expense shows in the [Audit Trail](/api-reference/audit-trail) with the `declaredActor` `WhatsApp`.
+
+#### Limits
+
+- A connected WhatsApp can send up to 60 messages an hour. After that, Sintropix tells you once and saves nothing more until the hour passes.
+- A WhatsApp that isn't connected gets an answer that tells it how to connect, at most 3 times an hour. Nothing it sends is saved or read.
+- A WhatsApp belongs to one User. A code sent from a WhatsApp that's already connected to another account is refused: disconnect it first from that account.
+- When a message can't be handled, Sintropix asks you to send it again.
+
+#### GET `/organizations/:organizationId/whatsapp-connection`
+
+Read whether your WhatsApp sends Expenses to the Organization.
+
+**Response** `200`:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `isAvailable` | boolean | `true` when you can send expenses by WhatsApp. When it's `false`, the app offers no WhatsApp. |
+| `connectedAt` | ISO datetime or null | When your WhatsApp was connected. `null` when none is. |
+
+#### POST `/organizations/:organizationId/whatsapp-connection`
+
+Get a link that opens the Sintropix chat with a one-time code already written. Send that message from your own WhatsApp to connect it. The call has no body.
+
+**Response** `201`:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `chatUrl` | URL | Opens the chat with the code already written. |
+| `codeExpiresAt` | ISO datetime | When the code stops working, 10 minutes after the call. |
+
+A new code replaces any earlier one, and disconnects the WhatsApp you had. When sending expenses by WhatsApp isn't available, it answers `503` with `INTEGRATION_NOT_CONFIGURED_ERROR`.
+
+```bash
+curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/whatsapp-connection" \
+  --cookie cookies.txt
+```
+
+#### DELETE `/organizations/:organizationId/whatsapp-connection`
+
+Disconnect your WhatsApp. Messages it sent that weren't handled yet are dropped. **Response** `200`: the connection, as `GET` answers it, with `connectedAt` `null`.
+
 ### Errors
 
 | Status | Code | `params` | Meaning |
@@ -397,6 +478,7 @@ You can delete a loose Expense, or one of a `draft` or `changes_requested` repor
 | `409` | `EXPENSE_PAYOUT_RATE_NOT_APPLICABLE_ERROR` | `{ expenseId }` | You sent a `payoutRate`, but the Expense is loose or its receipt is in the Payout Currency. |
 | `409` | `EXPENSE_PAYOUT_AMOUNT_OUT_OF_RANGE_ERROR` | `{ expenseId }` | The `payoutAmount` would be more than `1000000000000` minor units. |
 | `409` | `EXPENSE_REPORT_INCOMPLETE_ERROR` | `{ expenseReportId, missingItems }` | The change would leave a `changes_requested` report without an Expense, or an Expense of it without its file, date, or amount. |
+| `503` | `INTEGRATION_NOT_CONFIGURED_ERROR` | — | Sending expenses by WhatsApp isn't available right now, so no connection code was made. |
 
 A Superadmin can't revoke a Membership whose Reimburser holds Expenses or Expense Reports, and can't delete a User who holds them. See [`DELETE /onboarding/users/:userId/memberships/:organizationId`](/api-reference/onboarding#delete-/onboarding/users/userid/memberships/organizationid).
 
