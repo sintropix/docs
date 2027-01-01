@@ -1,7 +1,7 @@
 ---
 title: "Sintropix Expenses API: Reimbursers, Email-Code Sign-In, Expenses, and Expense Reports"
 sidebarTitle: "Expenses"
-description: "Who a Reimburser is, how a person who only reports expenses signs in with a code sent by email, how to capture an Expense from a receipt photo and fill what it misses, how to group Expenses into an Expense Report and submit it, and how an Expense Report Admin approves, returns, or rejects it."
+description: "Who a Reimburser is, how a person who only reports expenses signs in with a code sent by email, how to capture an Expense from a receipt, a PDF, or a message and have Sintropix read it, how to fill what it misses, how to group Expenses into an Expense Report and submit it, and how an Expense Report Admin approves, returns, or rejects it."
 ---
 
 import AppLink from "/snippets/app-link.mdx"
@@ -107,16 +107,16 @@ curl "https://api.sintropix.com/api/expenses/me" \
 
 ## Expenses
 
-An **Expense** is one receipt a Reimburser paid and wants back. It holds only what the receipt says: the date, the amount and its currency, what it was for, the merchant, and the receipt file. It belongs to the Organization and to your Reimburser there, not to an Entity. An Expense in no [Expense Report](#expense-reports) is **loose**. It names a payout only once it joins a report.
+An **Expense** is one payment a Reimburser made and wants back. It holds only what that payment was: the date, the amount and its currency, what it was for, the merchant, and the receipt file. It belongs to the Organization and to your Reimburser there, not to an Entity. An Expense in no [Expense Report](#expense-reports) is **loose**. It names a payout only once it joins a report.
 
-An Expense exists as soon as its receipt file is saved. Every other fact can come later, so a new Expense is usually incomplete. Each Expense answers with its [Missing Items](#missing-items), the facts it still needs.
+An Expense exists as soon as its first file or [message](#expense-messages) is saved. Every other fact can come later, so a new Expense is usually incomplete. Sintropix can [read](#read-an-expense) what you sent and fill the facts for you. Each Expense answers with its [Missing Items](#missing-items), the facts it still needs.
 
 These routes reach only your own Expenses, in an Organization where you hold a Reimburser. Any Role can use them, including an [email-code session](#sign-in-with-an-email-code). Another person's Expense reads as not found. When you hold no Reimburser in the Organization, every route answers `404` with `REIMBURSER_NOT_FOUND_ERROR`.
 
 The receipt files of an Expense are held by your Reimburser's default Entity, so its [attachment records](/api-reference/attachments) carry that `entityId`.
 
 <Note>
-In the Expenses app, **Agregar gasto** takes a photo of the receipt and saves the Expense at once. The Expense's screen lists **Lo que falta**, and each field saves when you leave it. An Expense in a report whose receipt is in another currency shows **Tipo de cambio** with the suggested rate, such as **Sugerido: 931,47 · Banco Central de Chile, 18 ago 2022**, and what it pays back, such as **Te reembolsamos $112.800**. A rate you type is marked **Editado**. Tap an item of the list to go to its field. Home lists the loose Expenses under **Gastos sin informe**, each with **Faltan N datos** or **Completo**. When you report expenses in more than one Organization, pick one in the account menu. To tell Sintropix that something went wrong, open the account menu and choose **Reportar un problema**: write what happened and tap **Enviar**. On a report's screen, the [Feedback](/api-reference/feedback) names that report.
+In the Expenses app, **Agregar gasto** opens the camera and saves the Expense from the photo at once. Beside it, the clip button (**Elegir foto o PDF**) picks a saved photo or PDF, and the pencil button (**Escribir el gasto**) opens a box to describe the expense in your own words, such as *Almuerzo con cliente, 25 lucas, ayer*: tap **Agregar gasto** to save it. The app then reads what you sent and shows **Leyendo lo que enviaste…**, and each field it filled is marked **Autocompletado** until you change it. When it can't read anything, it shows **No pudimos leer lo que enviaste. Completa los datos a mano.** The Expense's screen shows **Lo que enviaste** and takes another file with **Agregar foto o PDF**, which is read again with everything else. WebP and AVIF images are sent as JPEG. The Expense's screen lists **Lo que falta**, and each field saves when you leave it. An Expense in a report whose receipt is in another currency shows **Tipo de cambio** with the suggested rate, such as **Sugerido: 931,47 · Banco Central de Chile, 18 ago 2022**, and what it pays back, such as **Te reembolsamos $112.800**. A rate you type is marked **Editado**. Tap an item of the list to go to its field. Home lists the loose Expenses under **Gastos sin informe**, each with **Faltan N datos** or **Completo**. When you report expenses in more than one Organization, pick one in the account menu. To tell Sintropix that something went wrong, open the account menu and choose **Reportar un problema**: write what happened and tap **Enviar**. On a report's screen, the [Feedback](/api-reference/feedback) names that report.
 </Note>
 
 ### The Expense object
@@ -136,6 +136,7 @@ In the Expenses app, **Agregar gasto** takes a photo of the receipt and saves th
 | `receiptCurrency` | string or null | ISO currency code the receipt states. |
 | `receiptAmount` | integer or null | The amount the receipt states, in minor units of `receiptCurrency`. Always positive when set. |
 | `capturedVia` | `app` \| `whatsapp` \| `email` | How the Expense was captured. Expenses created through these routes are `app`. |
+| `statedFields` | array | The [fields a person stated](#stated-fields), set or cleared. A reading never changes them. Each is one of `expenseDate`, `receiptAmount`, `receiptKind`, `merchantName`, `merchantTaxId`, `documentNumber`, `categoryId`, and `purpose`. |
 | `expenseReportId` | UUID or null | The [Expense Report](#expense-reports) that holds it. `null` while it's loose. |
 | `expenseReportStatus` | string or null | The [status](#statuses) of that report. `null` while it's loose. |
 | `payoutCurrency` | string or null | The report's Payout Currency. `null` while it's loose. |
@@ -146,6 +147,8 @@ In the Expenses app, **Agregar gasto** takes a photo of the receipt and saves th
 | `rateSource` | string or null | The [Rate Source](/api-reference/fx-rates#rate-sources) that suggested the rate, such as `banco_central_de_chile`. |
 | `payoutRateEdited` | boolean | `true` when `payoutRate` differs from `suggestedRate`, such as a rate you typed. A rate typed where there's no suggestion counts as edited. |
 | `attachments` | array | The receipt files, as [attachment records](/api-reference/attachments#confirm-an-upload). |
+| `messages` | array | What you wrote about the Expense, oldest first, each `{ id, text, createdAt, updatedAt }`. See [Expense messages](#expense-messages). |
+| `reading` | object | How the [readings](#read-an-expense) of the Expense stand, `{ isDue, outcome, readFields }`. |
 | `missingItems` | array | What the Expense still needs, each `{ expenseId, field }`. Empty when it's complete. See [Missing Items](#missing-items). |
 | `createdAt`, `updatedAt` | ISO datetime | When it was created and last changed. |
 
@@ -155,7 +158,7 @@ A Missing Item names one fact an Expense still needs before it can be submitted 
 
 | `field` | Missing when |
 | --- | --- |
-| `receipt_file` | The Expense has no file. |
+| `receipt_file` | The Expense has no file. An Expense started from a message needs a file before it can be submitted. |
 | `expense_date` | `expenseDate` is empty, or after today in Chile. |
 | `receipt_amount` | `receiptAmount` or `receiptCurrency` is empty. |
 | `purpose` | `purpose` is empty. |
@@ -169,13 +172,15 @@ The Entity that pays a loose Expense back is your default Entity. For an Expense
 
 An [Expense Report](#expense-reports) lists the Missing Items of all its Expenses. It adds one of its own, `{ "expenseId": null, "field": "expenses" }`, when it holds no Expense.
 
-### Capture an Expense from a receipt
+### Capture an Expense
+
+An Expense starts from a file, from a [message](#expense-messages), or from both. A file can be a photo of a receipt, a transfer confirmation, a PDF, or any other proof of payment.
 
 <Steps>
   <Step title="Presign the upload">
     `POST /api/organizations/:organizationId/expenses/attachments/presign`
 
-    Send `{ filename, contentType, byteSize }`, as for any [attachment](/api-reference/attachments#presign-an-upload). Accepted types include `image/heic`, the photo format of an iPhone. The answer is `{ attachmentId, url }`.
+    Send `{ filename, contentType, byteSize }`, as for any [attachment](/api-reference/attachments#presign-an-upload). Accepted types include `image/heic`, the photo format of an iPhone. The answer is `{ attachmentId, url }`. Skip this step and the next one to start from a message alone.
 
     ```bash
     curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expenses/attachments/presign" \
@@ -193,9 +198,10 @@ An [Expense Report](#expense-reports) lists the Missing Items of all its Expense
     | Field | Type | Required | Description |
     | --- | --- | --- | --- |
     | `id` | UUID | Yes | The new Expense's id, which you choose. |
-    | `attachment` | object | Yes | `{ attachmentId, filename }` of the file you uploaded. |
+    | `attachment` | object | No | `{ attachmentId, filename }` of the file you uploaded. |
+    | `message` | object | No | `{ id, text }` of a [message](#expense-messages) in your own words. |
 
-    No other field is accepted. The Expense and its file are saved together. **Response** `200`: the [Expense](#the-expense-object), with its Missing Items.
+    Send `attachment`, `message`, or both. A request with neither, or with any other field, returns `400`. The Expense is saved together with its file and message. **Response** `201`: the [Expense](#the-expense-object), with its Missing Items.
 
     ```bash
     curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expenses" \
@@ -207,11 +213,84 @@ An [Expense Report](#expense-reports) lists the Missing Items of all its Expense
       }'
     ```
   </Step>
+  <Step title="Read it">
+    Call [`POST …/expenses/:expenseId/reading`](#read-an-expense) to fill the Expense from what you sent.
+  </Step>
 </Steps>
 
-An `id` that another Expense already holds returns `409` with `EXPENSE_ALREADY_EXISTS_ERROR`. A file that wasn't uploaded, or doesn't pass the type and size checks, is refused with the [attachment errors](/api-reference/attachments#error-codes).
+An `id` that another Expense already holds returns `409` with `EXPENSE_ALREADY_EXISTS_ERROR`. A message `id` that another message already holds returns `409` with `EXPENSE_MESSAGE_ALREADY_EXISTS_ERROR`. A file that wasn't uploaded, or doesn't pass the type and size checks, is refused with the [attachment errors](/api-reference/attachments#error-codes).
 
-To add another file to an Expense, presign and upload it the same way, then call `POST /api/organizations/:organizationId/expenses/:expenseId/attachments/confirm` with `{ attachmentId, filename }`. It answers the Expense. A [frozen](#frozen-expenses) Expense takes no new file, and returns `409` with `EXPENSE_FROZEN_ERROR`. `GET /api/organizations/:organizationId/expenses/:expenseId/attachments/:attachmentId/url` answers `{ url }`, a temporary link to download the file.
+To add another file to an Expense, presign and upload it the same way, then call `POST /api/organizations/:organizationId/expenses/:expenseId/attachments/confirm` with `{ attachmentId, filename }`. It answers the Expense. A [frozen](#frozen-expenses) Expense takes no new file, and returns `409` with `EXPENSE_FROZEN_ERROR`. `GET /api/organizations/:organizationId/expenses/:expenseId/attachments/:attachmentId/url` answers `{ url }`, a temporary link to download the file. After a new file, [read the Expense](#read-an-expense) again.
+
+### Expense messages
+
+An **Expense message** is what you wrote about an Expense in your own words, such as a short note or the text of an email. Sintropix reads it together with the Expense's files. Only a message can state the Expense's `purpose`.
+
+`POST /api/organizations/:organizationId/expenses/:expenseId/messages` adds a message to an Expense.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | UUID | Yes | The new message's id, which you choose. |
+| `text` | string | Yes | What you want to say about the Expense. It's trimmed, and must be 1 to 10,000 characters. |
+
+**Response** `201`: the Expense, with its `messages`. An `id` that another message already holds returns `409` with `EXPENSE_MESSAGE_ALREADY_EXISTS_ERROR`. A [frozen](#frozen-expenses) Expense takes no new message, and returns `409` with `EXPENSE_FROZEN_ERROR`. Messages can't be edited or deleted.
+
+```bash
+curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expenses/$EXPENSE_ID/messages" \
+  --cookie cookies.txt \
+  -H "Content-Type: application/json" \
+  -d '{ "id": "8a9b0c1d-2e3f-4a5b-9c6d-7e8f9a0b1c2d", "text": "Almuerzo con cliente, 25 lucas, ayer" }'
+```
+
+### Read an Expense
+
+`POST /api/organizations/:organizationId/expenses/:expenseId/reading`
+
+Sintropix reads every file and message of the Expense, and fills the facts it finds: the date, the amount and its currency, the `receiptKind`, the merchant, its tax ID, the document number, the category, and, when a message says it, the purpose. The call has no body. It answers once the reading ends, within about 20 seconds.
+
+**Response** `201`: the Expense as the reading left it. Its `reading` says how it went.
+
+- **It never writes over a person.** A reading fills only the fields outside [`statedFields`](#stated-fields). It never changes a [frozen](#frozen-expenses) Expense: a frozen one returns `409` with `EXPENSE_FROZEN_ERROR`.
+- **One expense, or nothing.** When the files and messages show several expenses, such as an account statement, or none, the reading fills nothing.
+- **The purpose comes from your words.** A reading of files alone never fills `purpose`.
+- **The category follows your history.** The category is the one the paying Entity's Reimbursements from that merchant hold most often. For a merchant with no history, it's one of the Entity's [Reimbursement Categories](/api-reference/reimbursements#reimbursement-categories) that fits the expense, or none.
+- **Nothing gets stuck.** A reading that fails, takes too long, or finds nothing still answers `201`, and leaves the Expense as it was, for you to fill by hand.
+- **Only when due.** When nothing new was sent since the last reading, the call reads nothing and answers the Expense as it stands. Add a file or a message, then call it again: the new reading reads everything the Expense holds.
+
+The `reading` object:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `isDue` | boolean | `true` when the Expense holds a file or message no reading saw yet, isn't frozen, and has a field left to fill. |
+| `outcome` | `read` \| `empty` \| `timed_out` \| `failed` \| null | How the last reading ended: `read` filled or found at least one fact, `empty` found none, `timed_out` took too long, and `failed` couldn't read. `null` before the first reading. |
+| `readFields` | array | The fields that hold the value a reading found, and that nobody has stated since. Use it to mark what was filled for you. |
+
+```bash
+curl -X POST "https://api.sintropix.com/api/organizations/$ORGANIZATION_ID/expenses/$EXPENSE_ID/reading" \
+  --cookie cookies.txt
+```
+
+```json
+{
+  "id": "6e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b",
+  "expenseDate": "2026-12-18",
+  "receiptCurrency": "CLP",
+  "receiptAmount": 12990,
+  "merchantName": "Café Central",
+  "statedFields": [],
+  "reading": {
+    "isDue": false,
+    "outcome": "read",
+    "readFields": ["expenseDate", "receiptAmount", "receiptKind", "merchantName"]
+  }
+}
+```
+
+The example shows only some fields of the [Expense](#the-expense-object).
+
+#### Stated fields
+
+A field is **stated** once a person writes or clears it with [`PATCH`](#patch-/organizations/organizationid/expenses/expenseid). Each field you send, a `null` included, joins `statedFields`, and no reading changes it again. `receiptAmount` stands for the amount with its currency. A field that a reading filled, and that you then correct, is stated from then on. Every field of an Expense created before readings existed counts as stated, so those Expenses are never read.
 
 ### PATCH `/organizations/:organizationId/expenses/:expenseId`
 
@@ -312,8 +391,9 @@ You can delete a loose Expense, or one of a `draft` or `changes_requested` repor
 | `404` | `EXPENSE_CATEGORY_NOT_FOUND_ERROR` | `{ categoryId }` | No Entity of the Organization has this Reimbursement Category. |
 | `400` | `EXPENSE_CURRENCY_UNKNOWN_ERROR` | `{ currency }` | The currency isn't in the [Currency catalog](/api-reference/reference-data#get-/currencies). |
 | `409` | `EXPENSE_ALREADY_EXISTS_ERROR` | `{ expenseId }` | An Expense already holds this id. |
+| `409` | `EXPENSE_MESSAGE_ALREADY_EXISTS_ERROR` | `{ expenseMessageId }` | An Expense message already holds this id. |
 | `404` | `REIMBURSER_NOT_FOUND_ERROR` | `{ userId }` | You hold no Reimburser in the Organization. |
-| `409` | `EXPENSE_FROZEN_ERROR` | `{ expenseId, expenseReportId, expenseReportStatus }` | The Expense's report is `submitted`, `approved`, or `rejected`. See [Frozen expenses](#frozen-expenses). |
+| `409` | `EXPENSE_FROZEN_ERROR` | `{ expenseId, expenseReportId, expenseReportStatus }` | The Expense's report is `submitted`, `approved`, or `rejected`, so it takes no change, file, message, or reading. See [Frozen expenses](#frozen-expenses). |
 | `409` | `EXPENSE_PAYOUT_RATE_NOT_APPLICABLE_ERROR` | `{ expenseId }` | You sent a `payoutRate`, but the Expense is loose or its receipt is in the Payout Currency. |
 | `409` | `EXPENSE_PAYOUT_AMOUNT_OUT_OF_RANGE_ERROR` | `{ expenseId }` | The `payoutAmount` would be more than `1000000000000` minor units. |
 | `409` | `EXPENSE_REPORT_INCOMPLETE_ERROR` | `{ expenseReportId, missingItems }` | The change would leave a `changes_requested` report without an Expense, or an Expense of it without its file, date, or amount. |
@@ -380,7 +460,7 @@ An `approved` report is **paid** once the Entity has paid back every one of its 
 
 ### Frozen expenses
 
-An Expense of a `submitted`, `approved`, or `rejected` report is **frozen**. You can't edit it, delete it, or add a file to it: each of these returns `409` with `EXPENSE_FROZEN_ERROR`. Removing it from the report returns `409` with `EXPENSE_REPORT_ACTION_NOT_ALLOWED_ERROR`. The `expenseReportStatus` field of the Expense tells you whether it's frozen.
+An Expense of a `submitted`, `approved`, or `rejected` report is **frozen**. You can't edit it, delete it, add a file or a message to it, or read it: each of these returns `409` with `EXPENSE_FROZEN_ERROR`. Removing it from the report returns `409` with `EXPENSE_REPORT_ACTION_NOT_ALLOWED_ERROR`. The `expenseReportStatus` field of the Expense tells you whether it's frozen.
 
 Withdrawing a submitted report, or a return to `changes_requested`, makes its Expenses editable again.
 
